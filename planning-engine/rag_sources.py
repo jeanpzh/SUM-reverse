@@ -69,6 +69,8 @@ def _validate(bundle):
                 if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
                     raise ValueError('Invalid corpus date')
                 date.fromisoformat(value)
+        if c.get('effectiveFrom') is not None and c.get('effectiveTo') is not None and c['effectiveFrom'] > c['effectiveTo']:
+            raise ValueError('Invalid corpus effective date range')
         if not c.get('reviewedAt') or not c.get('facultyIds') or not c.get('teacherTypes'):
             raise ValueError('Missing review/applicability metadata')
     return bundle
@@ -76,7 +78,10 @@ def _validate(bundle):
 
 def load_corpus(env=None, *, s3_client=None):
     env = os.environ if env is None else env
-    maximum = int(env.get('SUM_RAG_MAX_CORPUS_BYTES', MAX_BYTES))
+    raw_maximum = env.get('SUM_RAG_MAX_CORPUS_BYTES', MAX_BYTES)
+    if isinstance(raw_maximum, bool):
+        raise ValueError('Invalid corpus size limit')
+    maximum = int(raw_maximum)
     if not 0 < maximum <= MAX_BYTES:
         raise ValueError('Invalid corpus size limit')
     source = env.get('SUM_RAG_SOURCE', 'local')
