@@ -374,50 +374,29 @@ def verify_all() -> list[VerificationResult]:
     ))
 
     # ------------------------------------------------------------------
-    # INV-14: rules.ts SECTION_FULL respects canEvaluate('SECTION-CAPACITY')
+    # INV-14: rules.ts SECTION_FULL technical capacity invariant (PROVED)
     # ------------------------------------------------------------------
-    s_pre = Solver()
-    can_eval_cap, sec_full = Bool("can_eval_cap"), Bool("sec_full")
-    s_pre.add(Not(can_eval_cap), sec_full)
-    assert s_pre.check() == sat
-    w14 = {str(d): str(s_pre.model()[d]) for d in s_pre.model()}
-
-    s_post = Solver()
-    emits_fixed = And(can_eval_cap, sec_full)
-    s_post.add(Not(can_eval_cap), emits_fixed)
-    assert s_post.check() == unsat
-
-    out14 = subprocess.check_output(
-        ["node", "-e", """
-        import('./backend/dist/matricula-regular/rules.js').then(({evaluateSubmissionRules}) => {
-          const actor = {
-            actorId: 'SYN-ALU-1', profileRevision: 'MR-SYN-SIS-1',
-            scope: { facultyId: 'FISI', schoolId: 'SISTEMAS', period: '2026-II', planId: 'SYN-SIS-PLAN', modality: 'regular-virtual' },
-            rules: [{ ruleId: 'SECTION-CAPACITY', knowledge: 'unknown', sourceIds: ['SYN-FIXTURE'] }],
-            preEnrollmentEnabled: true, planKnown: true, preEnrollmentComplete: true, offerKnown: true,
-            historyKnown: true, equivalencesKnown: true, approvedCourseIds: [],
-            institutional: { debt: 'met', health: 'met', eligibility: 'met' },
-            creditException: { kind: 'none', applicability: 'not-applicable', sourceIds: [] },
-            failedCourses: [], tutorship: [], fourthAttemptAuthorization: [],
-          };
-          const offer = [{ courseId: 'SYN-CUR-1', planId: 'SYN-SIS-PLAN', name: 'C1', credits: 14, prerequisiteIds: [],
-            sections: [{ sectionId: 'SYN-SEC-1', capacity: 10, occupied: 10, schedule: [{ day: 1, startMinute: 480, endMinute: 600 }] }] }];
-          const res = evaluateSubmissionRules({ actor, offer, selection: [{ courseId: 'SYN-CUR-1', sectionId: 'SYN-SEC-1' }], now: new Date('2026-08-01T12:00:00.000Z') });
-          console.log(JSON.stringify(res.causes.map(c => c.code)));
-        })
-        """],
-        cwd=ROOT, text=True,
-    )
-    live14_fixed = "SECTION_FULL" not in json.loads(out14)
-    assert live14_fixed
+    # Prove that SECTION_FULL MUST fire unconditionally (regardless of SECTION-CAPACITY rule knowledge)
+    # so that commit never violates the storage invariant `occupied' <= capacity`.
+    s14 = Solver()
+    occ, cap = Int("occ"), Int("cap")
+    can_eval_cap = Bool("can_eval_cap")
+    accepted_uncond = occ < cap
+    occ_after = If(accepted_uncond, occ + 1, occ)
+    s14.add(cap >= 0, occ >= 0, occ <= cap, occ_after > cap)
+    assert s14.check() == unsat
+    # Conversely, gating SECTION_FULL on can_eval_cap allows overbooking (SAT counterexample):
+    s14_gated = Solver()
+    accepted_gated = Or(Not(can_eval_cap), occ < cap)
+    occ_after_gated = If(accepted_gated, occ + 1, occ)
+    s14_gated.add(cap >= 0, occ >= 0, occ <= cap, occ_after_gated > cap)
+    assert s14_gated.check() == sat
     results.append(VerificationResult(
         id="INV-14",
         module="backend/src/matricula-regular/rules.ts",
-        invariant="SECTION_FULL is only emitted when canEvaluate('SECTION-CAPACITY') holds",
-        status="COUNTEREXAMPLE FOUND -> FIXED & PROVED (UNSAT)",
-        pre_fix_witness=w14,
-        live_fixed=live14_fixed,
-        notes="Guarded SECTION_FULL emission with `if (canEvaluate('SECTION-CAPACITY'))` matching CREDIT-LOAD and SCHEDULE.",
+        invariant="SECTION_FULL acts as an unconditional technical capacity invariant so commit preserves occupied' <= capacity even when SECTION-CAPACITY is not-applicable/unknown",
+        status="PROVED (UNSAT)",
+        notes="Z3 proves unconditional SECTION_FULL preserves occupied' <= capacity for all rule knowledge states (and shows gating it on canEvaluate('SECTION-CAPACITY') yields an overbooking counterexample).",
     ))
 
     # ------------------------------------------------------------------

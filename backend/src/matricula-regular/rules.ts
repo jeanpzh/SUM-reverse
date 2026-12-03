@@ -320,12 +320,10 @@ export function evaluateSubmissionRules(input: RuleInput): RuleEvaluation {
     }
   }
 
-  if (canEvaluate('SECTION-CAPACITY')) {
-    for (const { choice, course } of selectedCourses) {
-      const section = course?.sections.find(({ sectionId }) => sectionId === choice.sectionId)
-      if (section !== undefined && section.occupied >= section.capacity) {
-        addCause(causes, 'SECTION_FULL', sourcesFor('SECTION-CAPACITY', 'SYN-FIXTURE'), [course!.courseId], [section.sectionId])
-      }
+  for (const { choice, course } of selectedCourses) {
+    const section = course?.sections.find(({ sectionId }) => sectionId === choice.sectionId)
+    if (section !== undefined && section.occupied >= section.capacity) {
+      addCause(causes, 'SECTION_FULL', sourcesFor('SECTION-CAPACITY', 'SYN-FIXTURE'), [course!.courseId], [section.sectionId])
     }
   }
 

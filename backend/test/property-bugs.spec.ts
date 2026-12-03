@@ -252,19 +252,19 @@ describe('Historical bugfixes & Z3 invariants as property tests', () => {
     )
   })
 
-  // @bugfix INV-13 & INV-14 & adc7ca7 — Enrollment rules: failures >= 4 and SECTION-CAPACITY guard
-  it('@bugfix INV-13/INV-14: evaluateSubmissionRules handles failures >= 4 and respects SECTION-CAPACITY knowledge', () => {
+  // @bugfix INV-13 & INV-14 & adc7ca7 — Enrollment rules: failures >= 4 and unconditional SECTION_FULL capacity safety
+  it('@bugfix INV-13/INV-14: evaluateSubmissionRules handles failures >= 4 and preserves SECTION_FULL capacity invariant', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 4, max: 20 }),
         fc.constantFrom<'unmet' | 'met' | 'unknown'>('unmet', 'met', 'unknown'),
-        fc.boolean(),
-        (failures, eligState, capUnknown) => {
+        fc.constantFrom<'applicable' | 'not-applicable' | 'unknown'>('applicable', 'not-applicable', 'unknown'),
+        (failures, eligState, capKnowledge) => {
           const actor = {
             actorId: 'SYN-ALU-1',
             profileRevision: 'MR-SYN-SIS-1',
             scope: { facultyId: 'FISI', schoolId: 'SISTEMAS', period: '2026-II', planId: 'SYN-SIS-PLAN', modality: 'regular-virtual' as const },
-            rules: capUnknown ? [{ ruleId: 'SECTION-CAPACITY', knowledge: 'unknown' as const, sourceIds: ['SYN-FIXTURE'] }] : [],
+            rules: capKnowledge === 'applicable' ? [] : [{ ruleId: 'SECTION-CAPACITY', knowledge: capKnowledge, sourceIds: ['SYN-FIXTURE'] }],
             preEnrollmentEnabled: true,
             planKnown: true,
             preEnrollmentComplete: true,
@@ -299,7 +299,7 @@ describe('Historical bugfixes & Z3 invariants as property tests', () => {
           } else {
             expect(res.gaps.some((g) => g.code === 'REPETITION_OR_AUTHORIZATION_UNKNOWN')).toBe(true)
           }
-          expect(res.causes.some((c) => c.code === 'SECTION_FULL')).toBe(!capUnknown)
+          expect(res.causes.some((c) => c.code === 'SECTION_FULL')).toBe(true)
         },
       ),
       { numRuns: 100 },
