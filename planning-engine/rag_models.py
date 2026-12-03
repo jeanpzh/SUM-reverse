@@ -57,7 +57,10 @@ def embedding_profile(env=None):
         raise ValueError('Unsupported embedding provider')
     model, dimensions = defaults[provider]
     model = env.get('SUM_RAG_EMBEDDING_MODEL', model).strip()
-    dimensions = int(env.get('SUM_RAG_EMBEDDING_DIMENSIONS', dimensions))
+    raw_dimensions = env.get('SUM_RAG_EMBEDDING_DIMENSIONS', dimensions)
+    if isinstance(raw_dimensions, bool):
+        raise ValueError('Invalid embedding identity')
+    dimensions = int(raw_dimensions)
     if not model or not 1 <= dimensions <= 65536:
         raise ValueError('Invalid embedding identity')
     if provider == 'bedrock' and model == 'amazon.titan-embed-text-v2:0' and dimensions not in (256, 512, 1024):

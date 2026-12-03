@@ -15,9 +15,6 @@ const alertVariants = cva('box-border relative min-w-0 w-full rounded-planning-c
 export function Alert({ className, variant, ...props }: ComponentProps<'div'> & VariantProps<typeof alertVariants>) {
   return <div className={cn(alertVariants({ variant }), className)} {...props} />
 }
-export function AlertTitle({ className, ...props }: ComponentProps<'h5'>) {
-  return <h5 className={cn('m-0 mb-1 font-[inherit] text-sm font-medium leading-5', className)} {...props} />
-}
 export function AlertDescription({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('text-sm leading-5 [&_p]:m-0', className)} {...props} />
 }

@@ -21,43 +21,124 @@ from solver import is_eligible_for_course
 MAX_WEEKLY_MINUTES = 2400
 
 
+_REHYDRATE_RE = re.compile(r'DOCENTE_\d{3,}')
+
+
+def _trie_regex(words: list[str]) -> str:
+    """Compile a list of strings into a compact prefix-tree regex for fast C-level matching."""
+    trie: dict = {}
+    for w in words:
+        node = trie
+        for ch in w:
+            node = node.setdefault(ch, {})
+        node[""] = True
+
+    def emit(node: dict) -> str:
+        end = "" in node
+        children = [(k, v) for k, v in node.items() if k != ""]
+        if not children:
+            return ""
+        parts = []
+        singles = []
+        for ch, sub in sorted(children):
+            tail = emit(sub)
+            if not tail:
+                singles.append(re.escape(ch))
+            else:
+                parts.append(re.escape(ch) + tail)
+        if len(singles) > 1:
+            parts.append("[" + "".join(singles) + "]")
+        elif len(singles) == 1:
+            parts.append(singles[0])
+        body = parts[0] if len(parts) == 1 else "(?:" + "|".join(parts) + ")"
+        if end:
+            if len(parts) == 1 and (len(body) == 1 or (body.startswith("[") and body.endswith("]"))):
+                return body + "?"
+            return f"(?:{body})?"
+        return body
+
+    return emit(trie)
+
+
 class AdvisorPrivacyCodec:
     """Symmetric pseudonymizer so teacher personal names never leave the machine."""
 
     def __init__(self, teacher_names: dict[str, str]) -> None:
-        self._id_to_name: dict[str, str] = {}
         self._id_to_alias: dict[str, str] = {}
         self._alias_to_name: dict[str, str] = {}
         self._name_to_alias: dict[str, str] = {}
+        self._sanitize_pattern: re.Pattern[str] | None = None
+        self._sanitize_pattern_ci: re.Pattern[str] | None = None
+        self._sanitize_aliases: dict[str, str] | None = None
+        self._sanitize_exact: dict[str, str] | None = None
+        self._sanitize_raw_keys: list[str] | None = None
+        self._text_cache: dict[str, str] = {}
+        self._min_key_len: int = 0
 
         for idx, (t_id, name) in enumerate(sorted(teacher_names.items()), start=1):
             clean = (name or t_id).strip()
             alias = f"DOCENTE_{idx:03d}"
-            self._id_to_name[t_id] = clean
             self._id_to_alias[t_id] = alias
             self._alias_to_name[alias] = clean
             if clean:
                 self._name_to_alias[clean] = alias
 
-    def alias_for_id(self, teacher_id: str) -> str:
-        return self._id_to_alias.get(teacher_id, "DOCENTE_000")
-
     def sanitize_text(self, text: str) -> str:
-        replacements = {**self._id_to_alias, **self._name_to_alias}
-        if not replacements:
+        if not text:
             return text
-        pattern = re.compile(r'(?<![\w])(?:' + '|'.join(re.escape(x) for x in sorted(replacements, key=len, reverse=True)) + r')(?![\w])', re.IGNORECASE)
-        aliases = {k.casefold(): v for k, v in replacements.items()}
-        result = pattern.sub(lambda match: aliases[match.group().casefold()], text)
+        cached = self._text_cache.get(text)
+        if cached is not None:
+            return cached
+        if self._sanitize_pattern is None:
+            replacements = {**self._id_to_alias, **self._name_to_alias}
+            if not replacements:
+                return text
+            aliases = {k.casefold(): v for k, v in replacements.items()}
+            self._sanitize_raw_keys = sorted(replacements.keys(), key=len, reverse=True)
+            self._min_key_len = min(min(len(k), len(k.casefold())) for k in replacements)
+            self._sanitize_aliases = aliases
+            self._sanitize_exact = {k: aliases[k.casefold()] for k in replacements}
+            self._sanitize_pattern = re.compile(r'(?<![\w])' + _trie_regex(list(aliases.keys())) + r'(?![\w])')
+        if len(text) < self._min_key_len:
+            return text
+        assert self._sanitize_exact is not None and self._sanitize_aliases is not None
+        exact = self._sanitize_exact.get(text)
+        if exact is not None:
+            return exact
+        aliases = self._sanitize_aliases
+        low = text.casefold()
+        low_exact = aliases.get(low)
+        if low_exact is not None:
+            result = low_exact
+        elif len(low) == len(text):
+            if not self._sanitize_pattern.search(low):
+                result = text
+            else:
+                out: list[str] = []
+                last = 0
+                for m in self._sanitize_pattern.finditer(low):
+                    s, e = m.span()
+                    out.append(text[last:s])
+                    out.append(aliases[m.group()])
+                    last = e
+                out.append(text[last:])
+                result = ''.join(out)
+        else:
+            if self._sanitize_pattern_ci is None:
+                assert self._sanitize_raw_keys is not None
+                self._sanitize_pattern_ci = re.compile(
+                    r'(?<![\w])(?:' + '|'.join(re.escape(k) for k in self._sanitize_raw_keys) + r')(?![\w])',
+                    re.IGNORECASE,
+                )
+            result = self._sanitize_pattern_ci.sub(lambda m: aliases[m.group().casefold()], text)
+        if len(self._text_cache) < 2048:
+            self._text_cache[text] = result
         return result
 
     def rehydrate_text(self, text: str) -> str:
-        result = text
-        for alias, real_name in sorted(
-            self._alias_to_name.items(), key=lambda item: len(item[0]), reverse=True
-        ):
-            result = result.replace(alias, real_name)
-        return result
+        if not self._alias_to_name or "DOCENTE_" not in text:
+            return text
+        return _REHYDRATE_RE.sub(lambda m: self._alias_to_name.get(m.group(), m.group()), text)
 
 
 def build_deterministic_analysis(
@@ -94,16 +175,18 @@ def build_deterministic_analysis(
             a.interval.endMinute - a.interval.startMinute
         )
 
+    eligible_by_course: dict[str, list] = defaultdict(list)
+    for t in req.teachers:
+        for cid in t.courseIds:
+            if cid in pending_by_course and is_eligible_for_course(t, cid, has_policy):
+                eligible_by_course[cid].append(t)
+
     reserved_minutes: dict[str, int] = defaultdict(int)
     for course_id, p_items in sorted(pending_by_course.items()):
         course = courses_by_id.get(course_id)
         if not course:
             continue
-        eligible = [
-            t
-            for t in req.teachers
-            if is_eligible_for_course(t, course_id, has_policy)
-        ]
+        eligible = eligible_by_course.get(course_id)
         if not eligible:
             continue
         pending_mins = sum(item.durationMinutes for item in p_items)
@@ -243,25 +326,23 @@ def build_deterministic_analysis(
     # 3. Missing qualified teachers or laboratory rooms in workspace that exist in reference catalog
     workspace_teacher_ids = {t.id for t in req.teachers}
     missing_teacher_ids: list[str] = []
-    missing_teacher_names: list[str] = []
     unqualified_sessions = 0
 
+    ref_teachers_by_course: dict[str, list] = defaultdict(list)
+    for rt in req.referenceTeachers:
+        if rt.id not in workspace_teacher_ids:
+            for cid in rt.courseIds:
+                if cid in pending_by_course:
+                    ref_teachers_by_course[cid].append(rt)
+
+    missing_teacher_set: set[str] = set()
     for course_id, p_items in pending_by_course.items():
-        eligible = [
-            t
-            for t in req.teachers
-            if is_eligible_for_course(t, course_id, has_policy)
-        ]
-        if not eligible:
+        if not eligible_by_course.get(course_id):
             unqualified_sessions += len(p_items)
-            for rt in req.referenceTeachers:
-                if (
-                    rt.id not in workspace_teacher_ids
-                    and course_id in rt.courseIds
-                    and rt.id not in missing_teacher_ids
-                ):
+            for rt in ref_teachers_by_course.get(course_id, ()):
+                if rt.id not in missing_teacher_set:
+                    missing_teacher_set.add(rt.id)
                     missing_teacher_ids.append(rt.id)
-                    missing_teacher_names.append(rt.name)
 
     workspace_room_ids = {r.id for r in req.rooms}
     has_room_diag = any(
@@ -376,57 +457,35 @@ def _apply_validated_llm_output(
     recommendations: list[AdvisorRecommendation],
     codec: AdvisorPrivacyCodec,
 ) -> tuple[AdvisorSource, str, list[AdvisorRecommendation]]:
-    if not isinstance(parsed.get("summary"), str) or not parsed["summary"].strip() or len(parsed["summary"]) > 2048:
-        return (
-            AdvisorSource(
-                mode="deterministic-fallback",
-                providerLabel=None,
-                fallbackReason="invalid_llm_output",
-            ),
-            summary,
-            recommendations,
-        )
-    allowed_ids = {r.id for r in recommendations}
+    invalid = (AdvisorSource(mode="deterministic-fallback", providerLabel=None, fallbackReason="invalid_llm_output"), summary, recommendations)
+    raw_summary = parsed.get("summary")
     prioritized_ids = parsed.get("prioritizedIds")
-    if not isinstance(prioritized_ids, list) or any(
-        not isinstance(x, str) or x not in allowed_ids for x in prioritized_ids
+    allowed_ids = {r.id for r in recommendations}
+    if (
+        not isinstance(raw_summary, str)
+        or not raw_summary.strip()
+        or len(raw_summary) > 2048
+        or not isinstance(prioritized_ids, list)
+        or any(not isinstance(x, str) or x not in allowed_ids for x in prioritized_ids)
     ):
-        return (
-            AdvisorSource(
-                mode="deterministic-fallback",
-                providerLabel=None,
-                fallbackReason="invalid_llm_output",
-            ),
-            summary,
-            recommendations,
-        )
+        return invalid
 
     rationales = parsed.get("rationalesById") or {}
-    rec_map = {r.id: r.model_copy(deep=True) for r in recommendations}
+    rec_map = {r.id: r for r in recommendations}
     ordered_recs: list[AdvisorRecommendation] = []
     seen: set[str] = set()
     for r_id in prioritized_ids:
-        if r_id in rec_map and r_id not in seen:
+        if r_id not in seen:
             seen.add(r_id)
             item = rec_map[r_id]
-            if item.patch.kind != "increase_teacher_load" and isinstance(rationales, dict) and isinstance(
-                rationales.get(r_id), str
-            ):
-                item.rationale = codec.rehydrate_text(rationales[r_id].strip())
+            if item.patch.kind != "increase_teacher_load" and isinstance(rationales, dict) and isinstance(rationales.get(r_id), str):
+                item = item.model_copy(update={"rationale": codec.rehydrate_text(rationales[r_id].strip())})
             ordered_recs.append(item)
     for r in recommendations:
         if r.id not in seen:
-            ordered_recs.append(rec_map[r.id])
+            ordered_recs.append(r)
 
-    rehydrated_summary = codec.rehydrate_text(parsed["summary"].strip())
-    return (
-        AdvisorSource(
-            mode="llm-assisted",
-            providerLabel=provider_label,
-        ),
-        rehydrated_summary,
-        ordered_recs,
-    )
+    return AdvisorSource(mode="llm-assisted", providerLabel=provider_label), codec.rehydrate_text(raw_summary.strip()), ordered_recs
 
 
 async def analyze_proposal_with_advisor(req: AdvisorAnalyzeRequest, env=None, transport=None, model_factory=None) -> AcademicAdvisorResponse:

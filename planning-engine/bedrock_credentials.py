@@ -12,14 +12,23 @@ def resolve_bedrock_bearer(env):
     token = env.get('AWS_BEARER_TOKEN_BEDROCK')
     if not token and env.get('AWS_BEARER_TOKEN_BEDROCK_FILE'):
         try:
-            with Path(env['AWS_BEARER_TOKEN_BEDROCK_FILE']).open(encoding='utf-8') as source:
-                token = source.read(16385)
+            path = Path(env['AWS_BEARER_TOKEN_BEDROCK_FILE'])
+            # Reject private operator paths before opening any file.
+            if 'datos-reales' in path.parts or 'datos-reales' in path.resolve().parts:
+                raise ValueError('Private credential path denied')
+            with path.open(encoding='utf-8') as source:
+                raw_token = source.read(16385)
         except (OSError, UnicodeError, ValueError):
             raise BedrockCredentialError('Bedrock API key file could not be read') from None
-        if not token:
+        if not raw_token:
             raise BedrockCredentialError('Bedrock API key file is empty')
+        if len(raw_token) > 16384:
+            raise BedrockCredentialError('Bedrock API key is invalid')
+        token = raw_token
     if token is None or token == '':
         return None
+    if len(token) > 16384:
+        raise BedrockCredentialError('Bedrock API key is invalid')
     token = token.strip()
     if not token or len(token) > 16384 or not re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', token):
         raise BedrockCredentialError('Bedrock API key is invalid')

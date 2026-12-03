@@ -45,6 +45,7 @@ class PGVectorRepository:
         self._embeddings = embeddings
         self._engine = None
         self._store = None
+        self._verified_key = None
 
     def _connection(self):
         import psycopg
@@ -93,16 +94,21 @@ class PGVectorRepository:
         if not all(isinstance(v, str) and v for v in eligible_ids):
             raise ValueError('Invalid eligible article ids')
         try:
-            with self._connection() as conn:
-                if not self._existing(conn):
-                    raise VectorRepositoryError('Index not initialized; run explicit ingestion', code='index_missing')
+            current_key = (self.namespace, self.identity, self.profile['dimensions'])
+            if self._verified_key != current_key:
+                with self._connection() as conn:
+                    if not self._existing(conn):
+                        raise VectorRepositoryError('Index not initialized; run explicit ingestion', code='index_missing')
+                self._verified_key = current_key
             # PGVectorStore compiles this into SQL WHERE before ORDER BY/LIMIT.
             rows = self._vectorstore().similarity_search_with_relevance_scores(query, k=k, filter={'id': {'$in': eligible_ids}})
             return [doc.model_copy(update={'metadata': doc.metadata | {'_rag_similarity': score}})
                     for doc, score in rows]
         except VectorRepositoryError:
+            self._verified_key = None
             raise
         except Exception:
+            self._verified_key = None
             raise VectorRepositoryError('Vector search unavailable or embedding profile invalid') from None
 
     def index(self, documents):

@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import asyncio
+import threading
 from pathlib import Path
 import re
 import unicodedata
@@ -14,7 +15,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from langchain_core.documents import Document
-from rag_chain import HybridRetriever, generate_answer
+from rank_bm25 import BM25Plus
+from rag_chain import generate_answer, hybrid_search_documents
 from normative_relevance import contextual_question, retrieval_question, facets, focus_documents, ambiguous_followup
 from normative_answer import documentary_answer, query_next_step
 
@@ -106,10 +108,27 @@ class NormativeResponse(StrictModel):
     nextStep: str | None = Field(default=None, min_length=1, max_length=500, exclude_if=lambda value: value is None)
 
 
-def tokens(text):
-    text = ''.join(c for c in unicodedata.normalize('NFKD', text.lower()) if not unicodedata.combining(c))
-    stop = {'de', 'la', 'el', 'los', 'las', 'en', 'y', 'un', 'una', 'por', 'para', 'que', 'del', 'se', 'es', 'al', 'con', 'cual', 'cuanto', 'como', 'unmsm', 'fisi'}
-    return [w for w in re.findall(r'\w+', text) if w not in stop and len(w) > 1]
+_STOP_WORDS = frozenset({'de', 'la', 'el', 'los', 'las', 'en', 'y', 'un', 'una', 'por', 'para', 'que', 'del', 'se', 'es', 'al', 'con', 'cual', 'cuanto', 'como', 'unmsm', 'fisi'})
+_WORD_RE = re.compile(r'\w+')
+
+
+@lru_cache(maxsize=512)
+def tokens(text: str) -> tuple[str, ...]:
+    lowered = text.lower()
+    if not lowered.isascii():
+        lowered = ''.join(c for c in unicodedata.normalize('NFKD', lowered) if not unicodedata.combining(c))
+    return tuple(w for w in _WORD_RE.findall(lowered) if w not in _STOP_WORDS and len(w) > 1)
+
+
+_THREAD_LOOP = threading.local()
+
+
+def _run_sync(coro):
+    loop = getattr(_THREAD_LOOP, 'loop', None)
+    if loop is None or loop.is_closed():
+        loop = asyncio.new_event_loop()
+        _THREAD_LOOP.loop = loop
+    return loop.run_until_complete(coro)
 
 
 class NormativeRetriever:
@@ -137,6 +156,13 @@ class NormativeRetriever:
                     self.repository_failure_reason = 'configuration_failed' if self.env.get('SUM_RAG_DATABASE_URL') else 'not_configured'
         self.chunks = chunks
         self.embedder = embedder
+        self._docs_by_id: dict[str, Document] = {}
+        self._citations_by_id: dict[str, NormativeCitation] = {}
+        self._citation_dicts_by_id: dict[str, dict] = {}
+        self._tokens_by_id: dict[str, list[str]] = {}
+        self._token_sets_by_id: dict[str, frozenset[str]] = {}
+        self._bm25_cache: dict[tuple[str, ...], tuple] = {}
+        self._eligible_cache: dict[tuple[str, str, str, str], tuple] = {}
         ids = set()
         for c in self.chunks:
             if c['id'] in ids:
@@ -144,51 +170,136 @@ class NormativeRetriever:
             ids.add(c['id'])
             if c['url'] not in URLS:
                 raise ValueError('Unreviewed source URL')
-            if 'excerptSha256' in c and hashlib.sha256(c['excerpt'].encode()).hexdigest() != c['excerptSha256']:
+            digest = hashlib.sha256(c['excerpt'].encode()).hexdigest()
+            if 'excerptSha256' in c and digest != c['excerptSha256']:
                 raise ValueError('Corrupt corpus excerpt')
+            self._docs_by_id[c['id']] = Document(page_content=c['excerpt'], metadata=c | {'excerptSha256': digest})
+            cit_dict = {key: c[key] for key in NormativeCitation.model_fields}
+            self._citation_dicts_by_id[c['id']] = cit_dict
+            self._citations_by_id[c['id']] = NormativeCitation(**cit_dict)
+            toks = list(tokens(c['excerpt']))
+            self._tokens_by_id[c['id']] = toks
+            self._token_sets_by_id[c['id']] = frozenset(toks)
 
-    def query(self, req: NormativeRequest) -> NormativeResponse:
-        # Apply explicit applicability BEFORE either ranking path, including expansion.
-        eligible = [c for c in self.chunks if c['scope'] in ['UNMSM', req.facultyId]
+    def _get_bm25(self, eligible_ids: tuple[str, ...]):
+        cached = self._bm25_cache.get(eligible_ids)
+        if cached is not None:
+            return cached
+        tokenized = [self._tokens_by_id[cid] or [''] for cid in eligible_ids]
+        bm25 = BM25Plus(tokenized)
+        # Precompute exact BM25Plus postings table: term -> [(doc_idx, contribution), ...]
+        # Matches rank_bm25.BM25Plus.get_scores bit-for-bit without per-query numpy allocation.
+        postings: dict[str, list[tuple[int, float]]] = {}
+        k1 = bm25.k1
+        b = bm25.b
+        delta = bm25.delta
+        avgdl = bm25.avgdl or 1.0
+        for doc_idx, (doc_freqs, doc_len) in enumerate(zip(bm25.doc_freqs, bm25.doc_len)):
+            denom_base = k1 * (1.0 - b + b * doc_len / avgdl)
+            for term, freq in doc_freqs.items():
+                idf = bm25.idf.get(term, 0.0)
+                score = idf * (delta + (freq * (k1 + 1.0)) / (denom_base + freq))
+                postings.setdefault(term, []).append((doc_idx, score))
+        base_idf_delta = {term: idf * delta for term, idf in bm25.idf.items()}
+        tsets = {cid: self._token_sets_by_id[cid] for cid in eligible_ids}
+        entry = (bm25, tsets, postings, base_idf_delta, len(eligible_ids))
+        self._bm25_cache[eligible_ids] = entry
+        return entry
+
+    def _get_eligible(self, req: NormativeRequest):
+        key = (req.facultyId, req.academicPeriod, req.asOf, req.teacherType)
+        cached = self._eligible_cache.get(key)
+        if cached is not None:
+            return cached
+        eligible = [c for c in self.chunks if c['scope'] in ('UNMSM', req.facultyId)
                     and req.facultyId in c['facultyIds']
                     and (not c['periods'] or req.academicPeriod in c['periods'])
                     and req.teacherType in c['teacherTypes']
                     and c.get('publishedAt', '0001-01-01') <= req.asOf
                     and (not c['effectiveFrom'] or c['effectiveFrom'] <= req.asOf)
                     and (not c['effectiveTo'] or req.asOf <= c['effectiveTo'])]
-        documents = [Document(page_content=c['excerpt'], metadata=c | {
-            'excerptSha256': hashlib.sha256(c['excerpt'].encode()).hexdigest(),
-        }) for c in eligible]
-        retriever = HybridRetriever(documents=documents, tokenize=tokens,
-                                    repository=self.repository, callable_embedder=self.embedder,
-                                    repository_failure_reason=self.repository_failure_reason)
+        eligible_ids = tuple(c['id'] for c in eligible)
+        documents = [self._docs_by_id[cid] for cid in eligible_ids]
+        by_id = {c['id']: c for c in eligible}
+        bm25_entry = self._get_bm25(eligible_ids) if eligible_ids else None
+        all_conflict_pairs = tuple(
+            (c['id'], target) for c in eligible for target in c.get('conflictsWith', ()) if target in by_id
+        )
+        entry = (eligible, eligible_ids, documents, by_id, bm25_entry, all_conflict_pairs)
+        if len(self._eligible_cache) < 128:
+            self._eligible_cache[key] = entry
+        return entry
+
+    def query(self, req: NormativeRequest) -> NormativeResponse:
+        # Apply explicit applicability BEFORE either ranking path, including expansion.
+        eligible, eligible_ids, documents, by_id, bm25_entry, all_conflict_pairs = self._get_eligible(req)
         subject, _ = contextual_question(req.question, req.previousQuestion)
         facet = facets(subject)
-        ranked = retriever.invoke(retrieval_question(subject))
+        r_question = retrieval_question(subject)
+        if self.repository is None and self.embedder is None:
+            # Direct lexical fast-path avoids Pydantic/LangChain & numpy overhead per query.
+            degraded = bool(documents)
+            semantic_used = False
+            failure_reason = self.repository_failure_reason
+            if not documents:
+                ranked = []
+            else:
+                q_tokens = tokens(r_question)
+                if not q_tokens:
+                    ranked = []
+                else:
+                    assert bm25_entry is not None
+                    _, _, postings, base_idf_delta, n_docs = bm25_entry
+                    doc_scores: dict[int, float] = {}
+                    for qt in q_tokens:
+                        plist = postings.get(qt)
+                        if plist:
+                            base = base_idf_delta.get(qt, 0.0)
+                            for doc_idx, contrib in plist:
+                                doc_scores[doc_idx] = doc_scores.get(doc_idx, 0.0) + (contrib - base)
+                    scored_indices = sorted(doc_scores, key=lambda i: (-doc_scores[i], i))
+                    ranked = [documents[i] for i in scored_indices]
+                    from rag_diagnostics import retrieval_failure, log_retrieval_failure
+                    failure_reason = retrieval_failure(self.repository_failure_reason)
+                    log_retrieval_failure(failure_reason)
+        else:
+            bm25, token_sets, postings, base_idf_delta = (
+                (bm25_entry[0], bm25_entry[1], bm25_entry[2], bm25_entry[3]) if bm25_entry else (None, None, None, None)
+            )
+            ranked, degraded, semantic_used, failure_reason = hybrid_search_documents(
+                documents,
+                r_question,
+                tokens,
+                repository=self.repository,
+                callable_embedder=self.embedder,
+                repository_failure_reason=self.repository_failure_reason,
+                cached_bm25=bm25,
+                cached_token_sets=token_sets,
+                cached_postings=postings,
+                cached_base_idf_delta=base_idf_delta,
+            )
         unresolved = ambiguous_followup(req.question) and not req.previousQuestion
         selected_docs = [] if unresolved else focus_documents(ranked, facet, subject)
         primary_ids = {d.metadata['id'] for d in selected_docs}
         selected = [d.metadata for d in selected_docs]
-        mode = 'hybrid' if retriever.semantic_used and not retriever.degraded else 'lexical-only'
+        mode = 'hybrid' if semantic_used and not degraded else 'lexical-only'
         gaps = ['Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.',
                 'Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.',
                 'Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.']
         if not eligible:
             gaps.append('No hay fragmentos aplicables a los filtros y fecha de la consulta.')
-        elif retriever.degraded:
+        elif degraded:
             from rag_diagnostics import RETRIEVAL_GAPS, retrieval_failure
-            gaps.append(RETRIEVAL_GAPS[retrieval_failure(retriever.failure_reason)])
+            gaps.append(RETRIEVAL_GAPS[retrieval_failure(failure_reason)])
         ids = {c['id'] for c in selected}
-        by_id = {c['id']: c for c in eligible}
         for c in list(selected):
-            for related in c.get('related', []):
+            for related in c.get('related', ()):
                 match = by_id.get(related)
                 if match and related not in ids:
                     selected.append(match)
                     ids.add(related)
         # Detect applicable conflicts before the citation cap, including reverse links.
-        pairs = [(c['id'], target) for c in eligible for target in c.get('conflictsWith', [])
-                 if target in by_id and (c['id'] in ids or target in ids)]
+        pairs = [pair for pair in all_conflict_pairs if pair[0] in ids or pair[1] in ids]
         conflicts = bool(pairs)
         conflict_ids = list(dict.fromkeys(item for pair in pairs for item in pair))
         priority_ids = list(dict.fromkeys(conflict_ids + [c['id'] for c in selected]))
@@ -206,18 +317,43 @@ class NormativeRetriever:
         if conflicts:
             gaps.append('Conflicto documental explícito; la puntuación de recuperación no determina prevalencia normativa.')
         status = 'conflict' if conflicts else 'not-determined' if not selected or future or unknown_effective or req.teacherType != 'ordinario' else 'supported'
-        citations = [NormativeCitation(**{key: c[key] for key in NormativeCitation.model_fields}) for c in selected]
+        citations = [self._citations_by_id[c['id']] for c in selected]
         answer = documentary_answer(citations, primary_ids, facet, req.teacherType, conflicts)
         next_step = query_next_step(facet, req.teacherType, bool(citations), conflicts)
         if unresolved:
             answer = 'Falta el antecedente para saber a qué autorización te refieres; no se puede determinar una autoridad sin identificar el caso.'
             next_step = 'Indica si preguntas por la duración de la hora, un exceso de carga u otra decisión concreta.'
-        result = NormativeResponse(question=req.question, context=req.model_dump(exclude={'question', 'previousQuestion'}), status=status,
-                                   answer=answer[:6000], retrievalMode=mode if self.chunks else 'unavailable', citations=citations, gaps=gaps,
-                                   nextStep=next_step)
+        # Synchronous fast-path when generation is strictly extractive (no event loop overhead).
+        fast_fallback = (
+            'disabled' if self.env.get('SUM_RAG_GENERATION_MODE') == 'extractive'
+            else 'insufficient_evidence' if (status != 'supported' or not citations)
+            else None
+        )
+        result = NormativeResponse.model_construct(
+            revision=REVISION,
+            question=req.question,
+            context=NormativeContext.model_construct(
+                facultyId=req.facultyId,
+                academicPeriod=req.academicPeriod,
+                asOf=req.asOf,
+                teacherType=req.teacherType,
+            ),
+            status=status,
+            answer=answer[:6000],
+            retrievalMode=mode if self.chunks else 'unavailable',
+            citations=citations,
+            gaps=gaps,
+            generation=(
+                NormativeGeneration.model_construct(mode='extractive', providerLabel=None, fallbackReason=fast_fallback)
+                if fast_fallback is not None else None
+            ),
+            nextStep=next_step,
+        )
+        if fast_fallback is not None:
+            return result
         # Synchronous public query also supports callers already in an event loop.
         def generate():
-            return asyncio.run(generate_answer(result, self.env, self.model_factory))
+            return _run_sync(generate_answer(result, self.env, self.model_factory, citation_dicts=self._citation_dicts_by_id))
         try:
             asyncio.get_running_loop()
         except RuntimeError:

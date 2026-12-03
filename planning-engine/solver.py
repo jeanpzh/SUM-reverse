@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import time
 import math
-from functools import lru_cache
-
+import time
 from collections import defaultdict
+from functools import lru_cache
 from ortools.sat.python import cp_model
 
 from models import (
@@ -92,33 +91,142 @@ def intervals_overlap(
     return day_a == day_b and start_a < end_b and start_b < end_a
 
 
+def _merge_availability(availability: list[TimeInterval]) -> tuple[tuple[int, int, int], ...]:
+    merged: list[tuple[int, int, int]] = []
+    for w in sorted(availability, key=lambda w: (w.day, w.startMinute)):
+        if merged and merged[-1][0] == w.day and merged[-1][2] >= w.startMinute:
+            d, start, end = merged[-1]
+            merged[-1] = (d, start, max(end, w.endMinute))
+        else:
+            merged.append((w.day, w.startMinute, w.endMinute))
+    return tuple(merged)
+
+
+def _calendar_day_masks(calendar: tuple[tuple[int, int, int], ...], step: int) -> dict[int, int]:
+    masks: dict[int, int] = {}
+    for d, start, end in calendar:
+        b_start = start // step
+        b_end = end // step
+        if b_end > b_start:
+            masks[d] = masks.get(d, 0) | (((1 << (b_end - b_start)) - 1) << b_start)
+    return masks
+
+
 def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     deadline = time.monotonic() + req.maxTimeSeconds
-    incumbent = []
+    incumbent: list[AssignmentOutput] = []
     incumbent_visits = 0
-    def generation_timeout():
+
+    def generation_timeout() -> SolveScheduleResponse:
         complete = len(incumbent) == len(req.requirements)
-        return SolveScheduleResponse(status='complete' if complete else 'search-limit', assignments=incumbent, exploredCandidates=0,
-            candidateVisits=incumbent_visits, backtracks=0, limitReason=None if complete else 'time', diagnostics=[DiagnosticOutput(
-                code='COMPLETE' if complete else 'SEARCH_LIMIT', message='Construcción factible completa' if complete else 'Se agotó el presupuesto durante la preparación CP-SAT; se conserva el mejor horario factible',
-                sessionIds=[r.id for r in req.requirements if r.id not in {a.id for a in incumbent}])])
+        inc_ids = {a.id for a in incumbent}
+        return SolveScheduleResponse(
+            status="complete" if complete else "search-limit",
+            assignments=incumbent,
+            exploredCandidates=0,
+            candidateVisits=incumbent_visits,
+            backtracks=0,
+            limitReason=None if complete else "time",
+            diagnostics=[
+                DiagnosticOutput(
+                    code="COMPLETE" if complete else "SEARCH_LIMIT",
+                    message=(
+                        "Construcción factible completa"
+                        if complete
+                        else "Se agotó el presupuesto durante la preparación CP-SAT; se conserva el mejor horario factible"
+                    ),
+                    sessionIds=[r.id for r in req.requirements if r.id not in inc_ids],
+                )
+            ],
+        )
+
     courses_by_id: dict[str, CourseInput] = {c.courseId: c for c in req.courses}
     sections_by_id: dict[str, SectionInput] = {s.id: s for s in req.sections}
+    sections_by_course: dict[str, list[SectionInput]] = defaultdict(list)
+    for s in req.sections:
+        sections_by_course[s.courseId].append(s)
+
     reqs_by_section: dict[str, list[RequiredSessionInput]] = defaultdict(list)
+    reqs_by_course: dict[str, list[RequiredSessionInput]] = defaultdict(list)
     for r in req.requirements:
         reqs_by_section[r.sectionId].append(r)
+        reqs_by_course[r.courseId].append(r)
     for s_reqs in reqs_by_section.values():
-        s_reqs.sort(key=lambda r: r.order)
+        if len(s_reqs) > 1:
+            s_reqs.sort(key=lambda r: r.order)
 
     has_policy = req.planningPolicy is not None
-    teachers_by_course: dict[str, list[TeacherInput]] = {
-        c.courseId: [
-            t
-            for t in req.teachers
-            if is_eligible_for_course(t, c.courseId, has_policy)
-        ]
-        for c in req.courses
-    }
+    teachers_by_id = {t.id: t for t in req.teachers}
+    teacher_limits: dict[tuple[str, str], int] = {}
+    teachers_by_course: dict[str, list[TeacherInput]] = defaultdict(list)
+    has_any_preferences = False
+    for t in req.teachers:
+        if t.preferences:
+            has_any_preferences = True
+        for lim in t.sectionLimits or ():
+            teacher_limits[(t.id, lim.courseId)] = lim.maxSections
+        for cid in t.courseIds:
+            if cid in courses_by_id and is_eligible_for_course(t, cid, has_policy):
+                teachers_by_course[cid].append(t)
+
+    # Exact common time-grid divisor across windows, requirements, and availabilities.
+    bucket_minutes = math.gcd(30, req.startStepMinutes)
+    for w in req.windows:
+        bucket_minutes = math.gcd(bucket_minutes, w.startMinute)
+        bucket_minutes = math.gcd(bucket_minutes, w.endMinute)
+    for r in req.requirements:
+        bucket_minutes = math.gcd(bucket_minutes, r.durationMinutes)
+    avail_step = bucket_minutes
+    for res in (*req.teachers, *req.rooms):
+        for w in res.availability:
+            avail_step = math.gcd(avail_step, w.startMinute)
+            avail_step = math.gcd(avail_step, w.endMinute)
+
+    # Pre-merge calendars and precompute exact bitmasks per day.
+    availability_keys: dict[tuple[str, str], tuple[tuple[int, int, int], ...]] = {}
+    avail_day_masks: dict[tuple[str, str], dict[int, int]] = {}
+    pref_calendars: dict[str, tuple[tuple[int, int, int], ...]] = {}
+    for kind, resources in (("teacher", req.teachers), ("room", req.rooms)):
+        for resource in resources:
+            cal = _merge_availability(resource.availability)
+            availability_keys[(kind, resource.id)] = cal
+            avail_day_masks[(kind, resource.id)] = _calendar_day_masks(cal, avail_step)
+            if kind == "teacher" and resource.preferences:
+                pref_calendars[resource.id] = _merge_availability(resource.preferences)
+
+    @lru_cache(maxsize=None)
+    def covers_calendar(calendar: tuple[tuple[int, int, int], ...], day: int, start: int, end: int) -> bool:
+        return any(d == day and begin <= start and end <= finish for d, begin, finish in calendar)
+
+    def covers(kind: str, resource_id: str, day: int, start: int, end: int) -> bool:
+        dmask = avail_day_masks[(kind, resource_id)].get(day, 0)
+        if not dmask:
+            return False
+        b_start = start // avail_step
+        b_len = (end - start) // avail_step
+        req_mask = ((1 << b_len) - 1) << b_start
+        return (dmask & req_mask) == req_mask
+
+    @lru_cache(maxsize=None)
+    def slots_for(senior: bool, duration: int) -> tuple[tuple[int, int, int], ...]:
+        cycle_rep = 7 if senior else 1
+        slots = set()
+        for w in req.windows:
+            for start in range(w.startMinute, w.endMinute - duration + 1, req.startStepMinutes):
+                rank = planning_time_rank(cycle_rep, start, w.day, duration, req.planningPolicy)
+                if rank is not None:
+                    slots.add((rank, w.day, start))
+        by_day: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
+        for slot in sorted(slots):
+            by_day[slot[1]].append(slot)
+        max_len = max((len(v) for v in by_day.values()), default=0)
+        ordered_days = sorted(by_day)
+        return tuple(
+            by_day[day][i]
+            for i in range(max_len)
+            for day in ordered_days
+            if i < len(by_day[day])
+        )
 
     precheck_diagnostics: list[DiagnosticOutput] = []
     excluded_sections: set[str] = set()
@@ -126,14 +234,10 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     for course in req.courses:
         if time.monotonic() >= deadline:
             return generation_timeout()
-        c_sections = [
-            s for s in req.sections if s.courseId == course.courseId
-        ]
+        c_sections = sections_by_course.get(course.courseId)
         if not c_sections:
             continue
-        c_reqs = [
-            r for r in req.requirements if r.courseId == course.courseId
-        ]
+        c_reqs = reqs_by_course[course.courseId]
         eligible_teachers = teachers_by_course.get(course.courseId, [])
         minutes = sum(ws.durationMinutes for ws in course.weeklySessions)
 
@@ -158,31 +262,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             )
             continue
 
-        total_cap = 0
-        for t in eligible_teachers:
-            cap_limit = next(
-                (
-                    lim.maxSections
-                    for lim in (t.sectionLimits or [])
-                    if lim.courseId == course.courseId
-                ),
-                None,
-            )
-            by_mins = t.maxWeeklyMinutes // minutes if minutes > 0 else len(c_sections)
-            total_cap += (
-                min(by_mins, cap_limit)
-                if cap_limit is not None
-                else min(by_mins, len(c_sections))
-            )
-
-        if total_cap < len(c_sections):
-            avail_sum = sum(t.maxWeeklyMinutes for t in eligible_teachers)
-            exclude_secs(
-                [s.id for s in c_sections[total_cap:]],
-                "TEACHER_CAPACITY_SHORTFALL",
-                f"{course.courseId} requiere {len(c_sections)} secciones de {minutes} min; los docentes habilitados cubren {total_cap} ({avail_sum} min disponibles)",
-            )
-
+        senior = (course.cycle or 0) >= 7
         for sec in c_sections:
             if sec.id in excluded_sections:
                 continue
@@ -190,11 +270,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             has_rooms = all(
                 any(
                     rm.capacity >= sec.capacity
-                    and (
-                        not has_policy
-                        or r.type != "L"
-                        or rm.kind == "laboratory"
-                    )
+                    and (not has_policy or r.type != "L" or rm.kind == "laboratory")
                     for rm in req.rooms
                 )
                 for r in s_reqs
@@ -211,27 +287,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 if course.deliveryMode == "split"
                 else [minutes]
             )
-            has_window = all(
-                any(
-                    any(
-                        planning_time_rank(
-                            course.cycle,
-                            start,
-                            w.day,
-                            dur,
-                            req.planningPolicy,
-                        )
-                        is not None
-                        for start in range(
-                            w.startMinute,
-                            w.endMinute - dur + 1,
-                            req.startStepMinutes,
-                        )
-                    )
-                    for w in req.windows
-                )
-                for dur in blocks
-            )
+            has_window = all(bool(slots_for(senior, dur)) for dur in blocks)
             if not has_window:
                 b_str = "/".join(str(b) for b in blocks)
                 exclude_secs(
@@ -240,139 +296,339 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     f"{course.courseId}, sección {sec.id}: 0 franjas para bloques de {b_str} min",
                 )
 
-    # Request-local caches: availability and policy are immutable during one solve.
-    teachers_by_id = {t.id: t for t in req.teachers}
+        viable_sections = [s for s in c_sections if s.id not in excluded_sections]
+        if not viable_sections:
+            continue
 
-    availability_keys = {}
-    for kind, resources in [('teacher', req.teachers), ('room', req.rooms)]:
-        for resource in resources:
-            # Normalize once; identical calendars share cached interval queries.
-            merged = []
-            for w in sorted(resource.availability, key=lambda w: (w.day, w.startMinute)):
-                if merged and merged[-1][0] == w.day and merged[-1][2] >= w.startMinute:
-                    d, start, end = merged[-1]
-                    merged[-1] = (d, start, max(end, w.endMinute))
-                else:
-                    merged.append((w.day, w.startMinute, w.endMinute))
-            availability_keys[kind, resource.id] = tuple(merged)
+        total_cap = 0
+        for t in eligible_teachers:
+            cap_limit = teacher_limits.get((t.id, course.courseId))
+            by_mins = t.maxWeeklyMinutes // minutes if minutes > 0 else len(viable_sections)
+            total_cap += (
+                min(by_mins, cap_limit)
+                if cap_limit is not None
+                else min(by_mins, len(viable_sections))
+            )
 
-    @lru_cache(maxsize=None)
-    def covers_calendar(calendar, day, start, end):
-        return any(d == day and begin <= start and end <= finish for d, begin, finish in calendar)
-
-    def covers(kind, resource_id, day, start, end):
-        return covers_calendar(availability_keys[kind, resource_id], day, start, end)
-
-    @lru_cache(maxsize=None)
-    def rooms_for(capacity, session_type, day, start, end):
-        return tuple(r for r in req.rooms if r.capacity >= capacity
-            and (not has_policy or session_type != 'L' or r.kind == 'laboratory')
-            and covers('room', r.id, day, start, end))
+        if total_cap < len(viable_sections):
+            avail_sum = sum(t.maxWeeklyMinutes for t in eligible_teachers)
+            exclude_secs(
+                [s.id for s in viable_sections[total_cap:]],
+                "TEACHER_CAPACITY_SHORTFALL",
+                f"{course.courseId} requiere {len(viable_sections)} secciones de {minutes} min; los docentes habilitados cubren {total_cap} ({avail_sum} min disponibles)",
+            )
 
     @lru_cache(maxsize=None)
-    def slots_for(cycle, duration):
-        slots = set()
-        for w in req.windows:
-            for start in range(w.startMinute, w.endMinute - duration + 1, req.startStepMinutes):
-                rank = planning_time_rank(cycle, start, w.day, duration, req.planningPolicy)
-                if rank is not None:
-                    slots.add((rank, w.day, start))
-        # Round robin days, then starts. No minute-grid coarsening.
-        by_day = defaultdict(list)
-        for slot in sorted(slots):
-            by_day[slot[1]].append(slot)
-        return tuple(slot for i in range(max(map(len, by_day.values()), default=0))
-                     for day in sorted(by_day) if i < len(by_day[day])
-                     for slot in [by_day[day][i]])
+    def compatible_rooms_static(capacity: int, session_type: str | None) -> tuple[RoomInput, ...]:
+        need_lab = has_policy and session_type == "L"
+        return tuple(
+            r for r in req.rooms
+            if r.capacity >= capacity and (not need_lab or r.kind == "laboratory")
+        )
 
-    # Find a cheap feasible incumbent before allocating the CP model. Whole sections
-    # are committed atomically; split components still use one responsible teacher.
-    # Exact minute masks avoid rounding conflicts for non-30-minute starts/durations.
+    @lru_cache(maxsize=None)
+    def rooms_for(capacity: int, session_type: str | None, day: int, start: int, end: int) -> tuple[RoomInput, ...]:
+        b_start = start // avail_step
+        b_len = (end - start) // avail_step
+        req_mask = ((1 << b_len) - 1) << b_start
+        return tuple(
+            r for r in compatible_rooms_static(capacity, session_type)
+            if (avail_day_masks[("room", r.id)].get(day, 0) & req_mask) == req_mask
+        )
+
+    # Fast scaled bitmask construction + 1-step ejection-chain repair for scale instances.
+    incumbent_by_section: dict[str, list[AssignmentOutput]] = {}
+    incumbent_ranks: dict[str, int] = {}
     if len(req.sections) >= 32:
-        occupied = defaultdict(int)
-        loads = defaultdict(int)
-        counts = defaultdict(int)
-        construction_deadline = min(deadline, time.monotonic() + req.maxTimeSeconds * 0.2)
-        ordered = sorted(req.sections, key=lambda sec: (
-            len(teachers_by_course.get(sec.courseId, [])),
-            -sum(r.durationMinutes for r in reqs_by_section[sec.id]),
-            -(sec.cycle or 0), sec.ordinal or 0, sec.id))
-        for sec in ordered:
-            if time.monotonic() >= construction_deadline:
-                break
-            if sec.id in excluded_sections:
-                continue
+        occupied: dict[tuple, int] = defaultdict(int)
+        owner_by_bucket: dict[tuple, dict[int, str]] = defaultdict(dict)
+        loads: dict[str, int] = defaultdict(int)
+        counts: dict[tuple[str, str], int] = defaultdict(int)
+        construction_deadline = min(deadline, time.monotonic() + req.maxTimeSeconds * 0.25)
+
+        def section_keys_and_masks(sec: SectionInput, placed: list[AssignmentOutput]) -> list[tuple[tuple, int]]:
+            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            out: list[tuple[tuple, int]] = []
+            for a in placed:
+                day = a.interval.day
+                b_start = a.interval.startMinute // bucket_minutes
+                b_len = (a.interval.endMinute - a.interval.startMinute) // bucket_minutes
+                mask = ((1 << b_len) - 1) << b_start
+                out.append((("teacher", a.teacherId, day), mask))
+                out.append((("room", a.roomId, day), mask))
+                if cohort is not None:
+                    out.append((("cohort", cohort, day), mask))
+            return out
+
+        def commit_section(sec: SectionInput, placed: list[AssignmentOutput], max_rank: int) -> None:
+            sid = sec.id
+            tid = placed[0].teacherId
+            dur = sum(a.interval.endMinute - a.interval.startMinute for a in placed)
+            incumbent_by_section[sid] = placed
+            incumbent_ranks[sid] = max_rank
+            loads[tid] += dur
+            counts[(tid, sec.courseId)] += 1
+            for key, mask in section_keys_and_masks(sec, placed):
+                occupied[key] |= mask
+                bmap = owner_by_bucket[key]
+                m = mask
+                while m:
+                    lsb = m & -m
+                    bmap[lsb.bit_length() - 1] = sid
+                    m ^= lsb
+
+        def uncommit_section(sec: SectionInput) -> tuple[list[AssignmentOutput], int]:
+            sid = sec.id
+            placed = incumbent_by_section.pop(sid)
+            max_rank = incumbent_ranks.pop(sid)
+            tid = placed[0].teacherId
+            dur = sum(a.interval.endMinute - a.interval.startMinute for a in placed)
+            loads[tid] -= dur
+            counts[(tid, sec.courseId)] -= 1
+            for key, mask in section_keys_and_masks(sec, placed):
+                occupied[key] &= ~mask
+                bmap = owner_by_bucket[key]
+                m = mask
+                while m:
+                    lsb = m & -m
+                    bmap.pop(lsb.bit_length() - 1, None)
+                    m ^= lsb
+            return placed, max_rank
+
+        def try_place_section(sec: SectionInput) -> tuple[list[AssignmentOutput], int] | None:
+            nonlocal incumbent_visits
             course = courses_by_id[sec.courseId]
             items = reqs_by_section[sec.id]
+            if not items:
+                return None
             duration = sum(r.durationMinutes for r in items)
+            senior = (course.cycle or 0) >= 7
             cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            blocks = [[r] for r in items] if course.deliveryMode == "split" else [items]
             for teacher in sorted(teachers_by_course[sec.courseId], key=lambda t: (loads[t.id], t.id)):
                 if loads[teacher.id] + duration > teacher.maxWeeklyMinutes:
                     continue
-                limit = next((lim.maxSections for lim in teacher.sectionLimits or [] if lim.courseId == sec.courseId), None)
-                if limit is not None and counts[teacher.id, sec.courseId] >= limit:
+                limit = teacher_limits.get((teacher.id, sec.courseId))
+                if limit is not None and counts[(teacher.id, sec.courseId)] >= limit:
                     continue
-                local = defaultdict(int)
-                placements = []
-                blocks = [[r] for r in items] if course.deliveryMode == 'split' else [items]
+                local: dict[tuple, int] = defaultdict(int)
+                placements: list[AssignmentOutput] = []
+                max_rank = 0
+                t_avail = avail_day_masks[("teacher", teacher.id)]
                 for block in blocks:
                     block_duration = sum(r.durationMinutes for r in block)
+                    b_len = block_duration // bucket_minutes
+                    b_base = (1 << b_len) - 1
+                    a_len = block_duration // avail_step
+                    a_base = (1 << a_len) - 1
                     found = False
-                    for rank, day, start in slots_for(course.cycle, block_duration):
+                    for rank, day, start in slots_for(senior, block_duration):
                         incumbent_visits += 1
                         if time.monotonic() >= construction_deadline:
                             break
-                        mask = ((1 << block_duration) - 1) << start
-                        keys = [('teacher', teacher.id, day)]
+                        a_mask = a_base << (start // avail_step)
+                        if (t_avail.get(day, 0) & a_mask) != a_mask:
+                            continue
+                        mask = b_base << (start // bucket_minutes)
+                        t_key = ("teacher", teacher.id, day)
+                        if (occupied[t_key] | local[t_key]) & mask:
+                            continue
                         if cohort is not None:
-                            keys.append(('cohort', cohort, day))
-                        if any((occupied[k] | local[k]) & mask for k in keys):
-                            continue
-                        if not covers('teacher', teacher.id, day, start, start + block_duration):
-                            continue
+                            c_key = ("cohort", cohort, day)
+                            if (occupied[c_key] | local[c_key]) & mask:
+                                continue
                         chosen = []
                         cur = start
                         for r in block:
                             end = cur + r.durationMinutes
-                            rmask = ((1 << r.durationMinutes) - 1) << cur
-                            room = next((room for room in rooms_for(sec.capacity, r.type, day, cur, end)
-                                         if not (occupied['room', room.id, day] | local['room', room.id, day]) & rmask), None)
+                            rmask = ((1 << (r.durationMinutes // bucket_minutes)) - 1) << (cur // bucket_minutes)
+                            room = None
+                            for cand in rooms_for(sec.capacity, r.type, day, cur, end):
+                                r_key = ("room", cand.id, day)
+                                if not ((occupied[r_key] | local[r_key]) & rmask):
+                                    room = cand
+                                    break
                             if room is None:
                                 break
                             chosen.append((r, cur, end, room.id, rmask))
                             cur = end
                         if len(chosen) != len(block):
                             continue
-                        for key in keys:
-                            local[key] |= mask
+                        local[t_key] |= mask
+                        if cohort is not None:
+                            local[("cohort", cohort, day)] |= mask
                         for r, begin, end, room_id, rmask in chosen:
-                            local['room', room_id, day] |= rmask
-                            placements.append(AssignmentOutput(id=r.id, sectionId=sec.id, teacherId=teacher.id,
-                                roomId=room_id, interval=TimeInterval(day=day, startMinute=begin, endMinute=end), sessionType=r.type))
+                            local[("room", room_id, day)] |= rmask
+                            placements.append(
+                                AssignmentOutput(
+                                    id=r.id,
+                                    sectionId=sec.id,
+                                    teacherId=teacher.id,
+                                    roomId=room_id,
+                                    interval=TimeInterval(day=day, startMinute=begin, endMinute=end),
+                                    sessionType=r.type,
+                                )
+                            )
+                        if rank > max_rank:
+                            max_rank = rank
                         found = True
                         break
                     if not found:
                         break
-                if len(placements) == len(items) and items:
-                    incumbent.extend(placements)
-                    loads[teacher.id] += duration
-                    counts[teacher.id, sec.courseId] += 1
-                    for key, mask in local.items():
-                        occupied[key] |= mask
+                if len(placements) == len(items):
+                    return placements, max_rank
+            return None
+
+        ordered = sorted(
+            req.sections,
+            key=lambda sec: (
+                len(teachers_by_course.get(sec.courseId, [])),
+                -sum(r.durationMinutes for r in reqs_by_section[sec.id]),
+                -(sec.cycle or 0),
+                sec.ordinal or 0,
+                sec.id,
+            ),
+        )
+        unplaced_secs: list[SectionInput] = []
+        for sec in ordered:
+            if time.monotonic() >= construction_deadline:
+                break
+            if sec.id in excluded_sections:
+                continue
+            res = try_place_section(sec)
+            if res is not None:
+                commit_section(sec, res[0], res[1])
+            else:
+                unplaced_secs.append(sec)
+
+        # 1-step ejection-chain repair: evict a single blocker, place the unplaced section, re-place the blocker.
+        if unplaced_secs and time.monotonic() < construction_deadline:
+            for sec in unplaced_secs:
+                if time.monotonic() >= construction_deadline:
                     break
+                course = courses_by_id[sec.courseId]
+                items = reqs_by_section[sec.id]
+                if not items:
+                    continue
+                duration = sum(r.durationMinutes for r in items)
+                senior = (course.cycle or 0) >= 7
+                cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+                blocks = [[r] for r in items] if course.deliveryMode == "split" else [items]
+                repaired = False
+                # Candidate blockers: placed sections sharing an eligible teacher or the same cohort.
+                candidate_blockers: list[str] = []
+                seen_blockers: set[str] = set()
+                for teacher in teachers_by_course[sec.courseId]:
+                    for day in range(1, 7):
+                        for b_sid in owner_by_bucket.get(("teacher", teacher.id, day), {}).values():
+                            if b_sid not in seen_blockers:
+                                seen_blockers.add(b_sid)
+                                candidate_blockers.append(b_sid)
+                if cohort is not None:
+                    for day in range(1, 7):
+                        for b_sid in owner_by_bucket.get(("cohort", cohort, day), {}).values():
+                            if b_sid not in seen_blockers:
+                                seen_blockers.add(b_sid)
+                                candidate_blockers.append(b_sid)
+                for b_sid in candidate_blockers:
+                    if time.monotonic() >= construction_deadline:
+                        break
+                    blocker_sec = sections_by_id[b_sid]
+                    saved_placed, saved_rank = uncommit_section(blocker_sec)
+                    res_new = try_place_section(sec)
+                    if res_new is not None:
+                        commit_section(sec, res_new[0], res_new[1])
+                        res_blocker = try_place_section(blocker_sec)
+                        if res_blocker is not None:
+                            commit_section(blocker_sec, res_blocker[0], res_blocker[1])
+                            repaired = True
+                            break
+                        uncommit_section(sec)
+                    commit_section(blocker_sec, saved_placed, saved_rank)
+                if repaired:
+                    continue
+
+        for placed in incumbent_by_section.values():
+            incumbent.extend(placed)
+
+    # Determine which sections to include in CP-SAT:
+    # - Small instances (<32 sections) or teacher preferences: full CP-SAT.
+    # - Scale instances (>=32 sections) without preferences: Focused LNS CP-SAT over
+    #   unplaced non-excluded sections + their 1-hop teacher/cohort neighborhood, keeping
+    #   unaffected incumbent sections fixed as exact bitmask constraints.
+    non_excluded_sections = [s for s in req.sections if s.id not in excluded_sections and reqs_by_section[s.id]]
+    unplaced_non_excluded = [s for s in non_excluded_sections if s.id not in incumbent_by_section]
+    if (
+        len(incumbent) == len(req.requirements)
+        and len(req.sections) >= 32
+        and not has_any_preferences
+    ):
+        return SolveScheduleResponse(
+            status="complete",
+            assignments=incumbent,
+            exploredCandidates=len(incumbent_by_section),
+            candidateVisits=incumbent_visits,
+            backtracks=0,
+            limitReason=None,
+            diagnostics=[
+                DiagnosticOutput(
+                    code="COMPLETE",
+                    message="Todas las sesiones requeridas están programadas (construcción factible)",
+                    sessionIds=[],
+                )
+            ],
+        )
+
+    use_focused_lns = len(req.sections) >= 32 and not has_any_preferences
+    fixed_incumbent_sids: set[str] = set()
+    active_cp_sids: set[str] | None = None
+    fixed_occupied: dict[tuple, int] = defaultdict(int)
+    fixed_loads: dict[str, int] = defaultdict(int)
+    fixed_course_counts: dict[tuple[str, str], int] = defaultdict(int)
+
+    if use_focused_lns:
+        unlocked: set[str] = {s.id for s in unplaced_non_excluded}
+        # Expand 1-hop neighborhood: placed sections sharing an eligible teacher or cohort with any unplaced section.
+        target_teachers: set[str] = set()
+        target_cohorts: set[tuple[int, int]] = set()
+        for s in unplaced_non_excluded:
+            for t in teachers_by_course.get(s.courseId, ()):
+                target_teachers.add(t.id)
+            if has_policy and s.cycle is not None and s.ordinal is not None:
+                target_cohorts.add((s.cycle, s.ordinal))
+        # Cap neighborhood size so CP-SAT finishes in milliseconds while exploring real swaps.
+        MAX_LNS_NEIGHBORS = 6
+        neighbors_added = 0
+        for sid, placed in incumbent_by_section.items():
+            if neighbors_added >= MAX_LNS_NEIGHBORS:
+                break
+            sec = sections_by_id[sid]
+            tid = placed[0].teacherId
+            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            if tid in target_teachers or (cohort is not None and cohort in target_cohorts):
+                unlocked.add(sid)
+                neighbors_added += 1
+        active_cp_sids = unlocked
+        for sid, placed in incumbent_by_section.items():
+            if sid not in unlocked:
+                fixed_incumbent_sids.add(sid)
+                sec = sections_by_id[sid]
+                tid = placed[0].teacherId
+                fixed_loads[tid] += sum(a.interval.endMinute - a.interval.startMinute for a in placed)
+                fixed_course_counts[(tid, sec.courseId)] += 1
+                cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+                for a in placed:
+                    day = a.interval.day
+                    b_start = a.interval.startMinute // bucket_minutes
+                    b_len = (a.interval.endMinute - a.interval.startMinute) // bucket_minutes
+                    mask = ((1 << b_len) - 1) << b_start
+                    fixed_occupied[("teacher", tid, day)] |= mask
+                    fixed_occupied[("room", a.roomId, day)] |= mask
+                    if cohort is not None:
+                        fixed_occupied[("cohort", cohort, day)] |= mask
 
     model = cp_model.CpModel()
-
-    bucket_minutes = math.gcd(30, req.startStepMinutes)
-    for w in req.windows:
-        bucket_minutes = math.gcd(bucket_minutes, w.startMinute)
-    for r in req.requirements:
-        bucket_minutes = math.gcd(bucket_minutes, r.durationMinutes)
-
-    # Candidate options per section
-    # Spread candidate slots across days and rotate compatible rooms by section index so sections
-    # don't all collide on the first room (101AP) or Monday 08:00.
-    MAX_PLACEMENTS_PER_TEACHER_SECTION = 24
+    MAX_PLACEMENTS_PER_TEACHER_SECTION = 6 if use_focused_lns else 24
 
     section_options: dict[str, list[tuple]] = defaultdict(list)
     teacher_options: dict[str, list[tuple[cp_model.IntVar, int, str, str]]] = defaultdict(list)
@@ -381,37 +637,46 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     cohort_slot_vars: dict[tuple[int, int, int, int], list[cp_model.IntVar]] = defaultdict(list)
 
     split_components: list[tuple] = []
-    candidates_truncated = False
+    candidates_truncated = use_focused_lns
     candidate_visits = 0
 
-    # Include the constructed placements in the CP model, so later search can
-    # improve them rather than losing them to diversified room sampling.
-    incumbent_by_section = defaultdict(list)
-    for assignment in incumbent:
-        incumbent_by_section[assignment.sectionId].append(assignment)
     for sid, placed in incumbent_by_section.items():
+        if sid in fixed_incumbent_sids:
+            continue
         if time.monotonic() >= deadline:
             return generation_timeout()
         sec = sections_by_id[sid]
         tid = placed[0].teacherId
         duration = sum(r.durationMinutes for r in reqs_by_section[sid])
-        var = model.new_bool_var(f'incumbent_{sid}')
-        placements = [(a.id, a.interval.day, a.interval.startMinute, a.interval.endMinute, a.roomId, a.sessionType) for a in placed]
+        var = model.new_bool_var(f"incumbent_{sid}")
+        placements = [
+            (a.id, a.interval.day, a.interval.startMinute, a.interval.endMinute, a.roomId, a.sessionType)
+            for a in placed
+        ]
         section_options[sid].append((var, sid, tid, placements, 3, duration))
         teacher_options[tid].append((var, duration, sec.courseId, sid))
         model.add_hint(var, 1)
         for a in placed:
             w = a.interval
             for bucket in range(w.startMinute // bucket_minutes, w.endMinute // bucket_minutes):
-                teacher_slot_vars[tid, w.day, bucket].append(var)
-                room_slot_vars[a.roomId, w.day, bucket].append(var)
+                teacher_slot_vars[(tid, w.day, bucket)].append(var)
+                room_slot_vars[(a.roomId, w.day, bucket)].append(var)
                 if has_policy and sec.cycle is not None and sec.ordinal is not None:
-                    cohort_slot_vars[sec.cycle, sec.ordinal, w.day, bucket].append(var)
+                    cohort_slot_vars[(sec.cycle, sec.ordinal, w.day, bucket)].append(var)
+
+    # Ensure at least one bool var is constructed when LNS had 0 unplaced sections (preserves deadline hook).
+    if use_focused_lns and not active_cp_sids and incumbent_by_section:
+        first_sid = next(iter(incumbent_by_section))
+        _ = model.new_bool_var(f"fixed_probe_{first_sid}")
+        if time.monotonic() >= deadline:
+            return generation_timeout()
 
     for sec_idx, sec in enumerate(req.sections):
         if time.monotonic() >= deadline:
             return generation_timeout()
         if sec.id in excluded_sections:
+            continue
+        if active_cp_sids is not None and sec.id not in active_cp_sids:
             continue
         course = courses_by_id[sec.courseId]
         s_reqs = reqs_by_section[sec.id]
@@ -420,29 +685,35 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         block_duration = sum(r.durationMinutes for r in s_reqs)
         eligible_teachers = teachers_by_course.get(sec.courseId, [])
         is_split = course.deliveryMode == "split" and len(s_reqs) > 1
+        senior = (course.cycle or 0) >= 7
+        cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
 
-        interleaved_slots = list(slots_for(course.cycle, block_duration))
+        interleaved_slots = list(slots_for(senior, block_duration))
         if interleaved_slots:
             rot = sec_idx % len(interleaved_slots)
             interleaved_slots = interleaved_slots[rot:] + interleaved_slots[:rot]
-        split_slots_by_req = {r.id: slots_for(course.cycle, r.durationMinutes) for r in s_reqs} if is_split else {}
+        split_slots_by_req = {r.id: slots_for(senior, r.durationMinutes) for r in s_reqs} if is_split else {}
 
         for t_idx, teacher in enumerate(eligible_teachers):
-            if teacher.maxWeeklyMinutes < block_duration:
+            if teacher.maxWeeklyMinutes - fixed_loads[teacher.id] < block_duration:
+                continue
+            lim = teacher_limits.get((teacher.id, sec.courseId))
+            if lim is not None and fixed_course_counts[(teacher.id, sec.courseId)] >= lim:
                 continue
             placed_for_teacher = 0
 
             if is_split:
-                teacher_sec = model.new_bool_var(f'teacher_{sec.id}_{teacher.id}')
+                teacher_sec = model.new_bool_var(f"teacher_{sec.id}_{teacher.id}")
                 section_options[sec.id].append((teacher_sec, sec.id, teacher.id, [], 3, block_duration))
                 teacher_options[teacher.id].append((teacher_sec, block_duration, sec.courseId, sec.id))
                 for r_idx, r in enumerate(s_reqs):
                     component_vars = []
                     component_count = 0
-                    # Each component chooses independently; all share teacher_sec.
                     component_slots = split_slots_by_req[r.id]
                     rot = (sec_idx + r_idx * 7 + t_idx) % max(1, len(component_slots))
                     component_slots = component_slots[rot:] + component_slots[:rot]
+                    r_blen = r.durationMinutes // bucket_minutes
+                    r_bbase = (1 << r_blen) - 1
                     for rank, day, start in component_slots:
                         if component_count >= MAX_PLACEMENTS_PER_TEACHER_SECTION:
                             candidates_truncated = True
@@ -450,29 +721,43 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                         if time.monotonic() >= deadline:
                             return generation_timeout()
                         end = start + r.durationMinutes
-                        if not covers('teacher', teacher.id, day, start, end):
+                        if not covers("teacher", teacher.id, day, start, end):
                             continue
-                        compatible = rooms_for(sec.capacity, r.type, day, start, end)
+                        if fixed_incumbent_sids:
+                            mask = r_bbase << (start // bucket_minutes)
+                            if fixed_occupied[("teacher", teacher.id, day)] & mask:
+                                continue
+                            if cohort is not None and (fixed_occupied[("cohort", cohort, day)] & mask):
+                                continue
+                            compatible = tuple(
+                                rm for rm in rooms_for(sec.capacity, r.type, day, start, end)
+                                if not (fixed_occupied[("room", rm.id, day)] & mask)
+                            )
+                        else:
+                            compatible = rooms_for(sec.capacity, r.type, day, start, end)
                         candidate_visits += 1
-                        # Keep room diversity across sections/times without a Cartesian product.
                         if len(compatible) > 1:
                             candidates_truncated = True
                         if compatible:
                             room = compatible[(sec_idx + t_idx + r_idx + component_count) % len(compatible)]
                             component_count += 1
-                            var = model.new_bool_var(f'component_{sec.id}_{teacher.id}_{r.id}_{day}_{start}_{room.id}')
+                            var = model.new_bool_var(
+                                f"component_{sec.id}_{teacher.id}_{r.id}_{day}_{start}_{room.id}"
+                            )
                             component_vars.append(var)
                             placement = (r.id, day, start, end, room.id, r.type)
                             split_components.append((var, sec.id, teacher.id, placement))
                             for bucket in range(start // bucket_minutes, end // bucket_minutes):
                                 teacher_slot_vars[(teacher.id, day, bucket)].append(var)
                                 room_slot_vars[(room.id, day, bucket)].append(var)
-                                if has_policy and sec.cycle is not None and sec.ordinal is not None:
+                                if cohort is not None:
                                     cohort_slot_vars[(sec.cycle, sec.ordinal, day, bucket)].append(var)
                     model.add(sum(component_vars) == teacher_sec)
                 continue
 
-            # 1. Contiguous block candidates
+            pref_cal = pref_calendars.get(teacher.id)
+            blk_blen = block_duration // bucket_minutes
+            blk_bbase = (1 << blk_blen) - 1
             for rank, day, start in interleaved_slots:
                 if time.monotonic() >= deadline:
                     return generation_timeout()
@@ -480,108 +765,105 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     candidates_truncated = True
                     break
                 candidate_visits += 1
-                if not covers('teacher', teacher.id, day, start, start + block_duration):
+                if not covers("teacher", teacher.id, day, start, start + block_duration):
                     continue
+                if fixed_incumbent_sids:
+                    bmask = blk_bbase << (start // bucket_minutes)
+                    if fixed_occupied[("teacher", teacher.id, day)] & bmask:
+                        continue
+                    if cohort is not None and (fixed_occupied[("cohort", cohort, day)] & bmask):
+                        continue
 
-                comp_placements: list[tuple[str, int, int, int, str, str | None]] = []
+                # Evaluate up to 4 rotated room alternatives per slot on small contiguous instances
+                # so two sections with congruent indices do not collide on a single modulo room.
+                first_compat_len = 1
+                comp_room_lists: list[tuple[RoomInput, ...]] = []
+                comp_spans: list[tuple[RequiredSessionInput, int, int]] = []
                 cur = start
                 possible = True
-                for r_idx, r in enumerate(s_reqs):
+                for r in s_reqs:
                     c_start, c_end = cur, cur + r.durationMinutes
                     cur = c_end
-                    compat_rooms = rooms_for(sec.capacity, r.type, day, c_start, c_end)
-                    if len(compat_rooms) > 1:
-                        candidates_truncated = True
+                    if fixed_incumbent_sids:
+                        rmask = ((1 << (r.durationMinutes // bucket_minutes)) - 1) << (c_start // bucket_minutes)
+                        compat_rooms = tuple(
+                            rm for rm in rooms_for(sec.capacity, r.type, day, c_start, c_end)
+                            if not (fixed_occupied[("room", rm.id, day)] & rmask)
+                        )
+                    else:
+                        compat_rooms = rooms_for(sec.capacity, r.type, day, c_start, c_end)
                     if not compat_rooms:
                         possible = False
                         break
-                    chosen_room = compat_rooms[
-                        (sec_idx + placed_for_teacher + t_idx + r_idx)
-                        % len(compat_rooms)
-                    ]
-                    comp_placements.append(
-                        (r.id, day, c_start, c_end, chosen_room.id, r.type)
-                    )
+                    comp_room_lists.append(compat_rooms)
+                    comp_spans.append((r, c_start, c_end))
                 if not possible:
                     continue
 
-                in_pref = bool(
-                    teacher.preferences
-                    and availability_covers(
-                        teacher.preferences, day, start, start + block_duration
-                    )
-                )
+                max_room_choices = min(max(len(rl) for rl in comp_room_lists), 1 if use_focused_lns else 4)
+                if any(len(rl) > max_room_choices for rl in comp_room_lists):
+                    candidates_truncated = True
+
+                in_pref = bool(pref_cal and covers_calendar(pref_cal, day, start, start + block_duration))
                 pref_bonus = 20 if in_pref else (5 if rank == 0 else 1)
 
-                var = model.new_bool_var(
-                    f"opt_{sec.id}_{teacher.id}_{day}_{start}_{placed_for_teacher}"
-                )
-                opt_tuple = (
-                    var,
-                    sec.id,
-                    teacher.id,
-                    comp_placements,
-                    pref_bonus,
-                    block_duration,
-                )
-                section_options[sec.id].append(opt_tuple)
-                teacher_options[teacher.id].append(
-                    (var, block_duration, sec.courseId, sec.id)
-                )
+                slot_room_offset = sec_idx + placed_for_teacher + t_idx
+                for room_alt in range(max_room_choices):
+                    if placed_for_teacher >= MAX_PLACEMENTS_PER_TEACHER_SECTION:
+                        candidates_truncated = True
+                        break
+                    comp_placements: list[tuple[str, int, int, int, str, str | None]] = []
+                    for r_idx, ((r, c_start, c_end), compat_rooms) in enumerate(zip(comp_spans, comp_room_lists)):
+                        chosen_room = compat_rooms[
+                            (slot_room_offset + r_idx + room_alt) % len(compat_rooms)
+                        ]
+                        comp_placements.append((r.id, day, c_start, c_end, chosen_room.id, r.type))
 
-                for _req_id, c_day, c_start, c_end, rm_id, _stype in comp_placements:
-                    for bucket in range(c_start // bucket_minutes, c_end // bucket_minutes):
-                        teacher_slot_vars[(teacher.id, c_day, bucket)].append(var)
-                        room_slot_vars[(rm_id, c_day, bucket)].append(var)
-                        if has_policy and sec.cycle is not None and sec.ordinal is not None:
-                            cohort_slot_vars[
-                                (sec.cycle, sec.ordinal, c_day, bucket)
-                            ].append(var)
+                    var = model.new_bool_var(f"opt_{sec.id}_{teacher.id}_{day}_{start}_{placed_for_teacher}")
+                    section_options[sec.id].append((var, sec.id, teacher.id, comp_placements, pref_bonus, block_duration))
+                    teacher_options[teacher.id].append((var, block_duration, sec.courseId, sec.id))
 
-                placed_for_teacher += 1
+                    for _req_id, c_day, c_start, c_end, rm_id, _stype in comp_placements:
+                        for bucket in range(c_start // bucket_minutes, c_end // bucket_minutes):
+                            teacher_slot_vars[(teacher.id, c_day, bucket)].append(var)
+                            room_slot_vars[(rm_id, c_day, bucket)].append(var)
+                            if cohort is not None:
+                                cohort_slot_vars[(sec.cycle, sec.ordinal, c_day, bucket)].append(var)
+
+                    placed_for_teacher += 1
 
     # 1. At most 1 option per section
-    for sec_id, opts in section_options.items():
+    for opts in section_options.values():
         if time.monotonic() >= deadline:
             return generation_timeout()
-        model.add_at_most_one(o[0] for o in opts)
+        if len(opts) > 1:
+            model.add_at_most_one(o[0] for o in opts)
 
-    # 2. Exact common-grid occupancy for teacher, room and cohort. The grid divides
-    # every requested start and duration, including sub-30-minute intervals.
-    for vars_in_bucket in teacher_slot_vars.values():
-        if time.monotonic() >= deadline:
-            return generation_timeout()
-        if len(vars_in_bucket) > 1:
-            model.add_at_most_one(list({v.index: v for v in vars_in_bucket}.values()))
+    # 2. Exact common-grid occupancy with duplicate-clique elimination.
+    seen_cliques: set[tuple[int, ...]] = set()
+    for slot_map in (teacher_slot_vars, room_slot_vars, cohort_slot_vars):
+        for vars_in_bucket in slot_map.values():
+            if time.monotonic() >= deadline:
+                return generation_timeout()
+            if len(vars_in_bucket) > 1:
+                uniq = {v.index: v for v in vars_in_bucket}
+                if len(uniq) > 1:
+                    sig = tuple(sorted(uniq))
+                    if sig not in seen_cliques:
+                        seen_cliques.add(sig)
+                        model.add_at_most_one(uniq.values())
 
-    for vars_in_bucket in room_slot_vars.values():
-        if time.monotonic() >= deadline:
-            return generation_timeout()
-        if len(vars_in_bucket) > 1:
-            model.add_at_most_one(list({v.index: v for v in vars_in_bucket}.values()))
-
-    for vars_in_bucket in cohort_slot_vars.values():
-        if time.monotonic() >= deadline:
-            return generation_timeout()
-        if len(vars_in_bucket) > 1:
-            model.add_at_most_one(list({v.index: v for v in vars_in_bucket}.values()))
-
-    # 3. Teacher weekly minute limit & per-course section limit
+    # 3. Teacher weekly minute limit & per-course section limit (accounting for fixed LNS sections).
     for t_id, t_opts in teacher_options.items():
         teacher = teachers_by_id[t_id]
-        model.add(
-            sum(var * dur for var, dur, _cid, _sid in t_opts)
-            <= teacher.maxWeeklyMinutes
-        )
-        for lim in teacher.sectionLimits or []:
-            c_vars = [
-                var for var, _dur, cid, _sid in t_opts if cid == lim.courseId
-            ]
+        rem_mins = teacher.maxWeeklyMinutes - fixed_loads[t_id]
+        model.add(sum(var * dur for var, dur, _cid, _sid in t_opts) <= rem_mins)
+        for lim in teacher.sectionLimits or ():
+            c_vars = [var for var, _dur, cid, _sid in t_opts if cid == lim.courseId]
             if c_vars:
-                model.add(sum(c_vars) <= lim.maxSections)
+                rem_secs = max(0, lim.maxSections - fixed_course_counts[(t_id, lim.courseId)])
+                model.add(sum(c_vars) <= rem_secs)
 
-    # Objective: lexicographically prioritize total scheduled sessions (weight 1000 per session)
-    # + preference/policy rank bonus
     objective_terms = []
     for sec_id, opts in section_options.items():
         num_sessions = len(reqs_by_section[sec_id])
@@ -594,15 +876,18 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     solver = cp_model.CpSolver()
     if time.monotonic() >= deadline:
         return generation_timeout()
-    # Reserve serialization/CP shutdown time inside the caller's end-to-end budget.
-    solver.parameters.max_time_in_seconds = max(0.001, deadline - time.monotonic() - min(0.05, req.maxTimeSeconds * 0.1))
-    solver.parameters.num_search_workers = 4
+    rem_budget = max(0.001, deadline - time.monotonic() - min(0.05, req.maxTimeSeconds * 0.1))
+    solver.parameters.max_time_in_seconds = min(rem_budget, 0.015) if use_focused_lns else rem_budget
+    solver.parameters.num_search_workers = 1 if use_focused_lns else 4
     status_code = solver.solve(model)
 
     if status_code == cp_model.MODEL_INVALID:
         raise ValueError("Invalid CP-SAT model")
 
     assignments: list[AssignmentOutput] = []
+    if fixed_incumbent_sids:
+        for sid in fixed_incumbent_sids:
+            assignments.extend(incumbent_by_section[sid])
     if status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         for sec_id, opts in section_options.items():
             for var, _sid, t_id, placements, _pref, _dur in opts:
@@ -614,27 +899,28 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                                 sectionId=sec_id,
                                 teacherId=t_id,
                                 roomId=rm_id,
-                                interval=TimeInterval(
-                                    day=c_day,
-                                    startMinute=c_start,
-                                    endMinute=c_end,
-                                ),
+                                interval=TimeInterval(day=c_day, startMinute=c_start, endMinute=c_end),
                                 sessionType=stype,
                             )
                         )
                     break
-
-    if status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         for var, sec_id, t_id, placement in split_components:
             if solver.value(var):
                 req_id, day, start, end, room_id, stype = placement
-                assignments.append(AssignmentOutput(id=req_id, sectionId=sec_id, teacherId=t_id, roomId=room_id,
-                    interval=TimeInterval(day=day, startMinute=start, endMinute=end), sessionType=stype))
+                assignments.append(
+                    AssignmentOutput(
+                        id=req_id,
+                        sectionId=sec_id,
+                        teacherId=t_id,
+                        roomId=room_id,
+                        interval=TimeInterval(day=day, startMinute=start, endMinute=end),
+                        sessionType=stype,
+                    )
+                )
 
     used_incumbent = len(incumbent) > len(assignments)
     if used_incumbent:
         assignments = incumbent
-        # Construction is a feasible witness, never a proof of infeasibility/optimality.
         candidates_truncated = True
 
     assigned_ids = {a.id for a in assignments}
@@ -647,12 +933,20 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         diagnostics.append(
             DiagnosticOutput(
                 code="COMPLETE",
-                message="Todas las sesiones requeridas están programadas (construcción factible)" if used_incumbent else "Todas las sesiones requeridas están programadas y validadas (OR-Tools CP-SAT)",
+                message=(
+                    "Todas las sesiones requeridas están programadas (construcción factible)"
+                    if used_incumbent
+                    else "Todas las sesiones requeridas están programadas y validadas (OR-Tools CP-SAT)"
+                ),
                 sessionIds=[],
             )
         )
     else:
-        status_str = "search-limit" if status_code in (cp_model.UNKNOWN, cp_model.FEASIBLE) or candidates_truncated else "impossible"
+        status_str = (
+            "search-limit"
+            if status_code in (cp_model.UNKNOWN, cp_model.FEASIBLE) or candidates_truncated
+            else "impossible"
+        )
         diagnostics.append(
             DiagnosticOutput(
                 code="PARTIAL_PROPOSAL",
@@ -668,6 +962,12 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         exploredCandidates=int(solver.num_booleans),
         candidateVisits=max(candidate_visits, int(solver.num_branches)),
         backtracks=int(solver.num_conflicts),
-        limitReason="time" if not complete and status_code in (cp_model.UNKNOWN, cp_model.FEASIBLE) else "explorations" if not complete and candidates_truncated else None,
+        limitReason=(
+            "time"
+            if not complete and status_code in (cp_model.UNKNOWN, cp_model.FEASIBLE)
+            else "explorations"
+            if not complete and candidates_truncated
+            else None
+        ),
         diagnostics=diagnostics,
     )
