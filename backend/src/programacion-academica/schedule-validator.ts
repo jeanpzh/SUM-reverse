@@ -1,4 +1,5 @@
 import type { AcademicSchedule, ScheduleIssue, ScheduleValidation, TimeInterval } from './schedule.types.js'
+import { THESIS_COURSE_IDS } from '../../../shared/academic-planning-policy.mjs'
 
 type Row = Record<string, unknown>
 export type DayIntervals = Array<Array<[number, number]>>
@@ -286,7 +287,11 @@ export function validateAcademicSchedule(value: unknown, options: { planningPoli
     if (room && !calendarCovers(roomCalendars.get(roomId)!, slot.day, slot.startMinute, slot.endMinute)) {
       add('ROOM_UNAVAILABLE', 'room', roomId, [assignmentId], 'La sesión no está cubierta por la disponibilidad del aula')
     }
-    if (teacher && section && !teacherCourses.get(teacherId)!.has(section.courseId)) {
+    if (teacher && section && (
+      !teacherCourses.get(teacherId)!.has(section.courseId)
+      || (options.planningPolicy && THESIS_COURSE_IDS.includes(section.courseId)
+        && (teacher.facultyId !== 'FISI' || teacher.qualificationSource !== 'synthetic'))
+    )) {
       add('TEACHER_NOT_QUALIFIED', 'teacher', teacherId, [assignmentId], 'El docente no está habilitado para este curso')
     }
     if (teacher) {

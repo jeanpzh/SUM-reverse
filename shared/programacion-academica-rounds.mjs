@@ -300,7 +300,7 @@ export function applyRoundOperationToTeacher(teacher, operation) {
     const availability = subtractRoundIntervals(teacher.availability, operation.intervals)
     return availability.length > 32 ? null : { ...teacher, availability }
   }
-  if (operation.type === 'limit-teacher-load') return { ...teacher, maxWeeklyMinutes: operation.maxWeeklyMinutes }
+  if (operation.type === 'limit-teacher-load') return { ...teacher, maxWeeklyMinutes: Math.min(teacher.maxWeeklyMinutes, operation.maxWeeklyMinutes) }
   const limits = (teacher.sectionLimits ?? []).map((limit) => ({ ...limit }))
   const existing = limits.find((limit) => limit.courseId === operation.courseId)
   if (existing) existing.maxSections = Math.min(existing.maxSections, operation.maxSections)

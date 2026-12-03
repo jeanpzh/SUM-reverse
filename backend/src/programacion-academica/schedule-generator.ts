@@ -213,11 +213,6 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
     const minutes = course.weeklySessions.reduce((sum, item) => sum + item.durationMinutes, 0)
     const availableMinutes = (teacher: GeneratorInput['teachers'][number]) =>
       Math.max(0, teacher.maxWeeklyMinutes - (fixedMinutesByTeacher.get(teacher.id) ?? 0))
-    const capacity = teachers.reduce((sum, teacher) => {
-      const fixedCount = fixedCourseSectionsByTeacher.get(teacher.id)?.get(course.courseId)?.size ?? 0
-      const cap = teacherLimitMap.get(teacher.id)?.get(course.courseId)
-      return sum + Math.min(Math.floor(availableMinutes(teacher) / minutes), cap === undefined ? sections.length : Math.max(0, cap - fixedCount))
-    }, 0)
     const exclude = (sectionIds: string[], code: string, message: string) => {
       if (!sectionIds.length) return
       const idSet = new Set(sectionIds)
@@ -228,8 +223,6 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
       exclude(sections.map((item) => item.id), 'NO_QUALIFIED_TEACHER', `${course.courseId} requiere ${sections.length} secciones de ${minutes} min; hay 0 docentes habilitados`)
       continue
     }
-    exclude(sections.slice(capacity).map((item) => item.id), 'TEACHER_CAPACITY_SHORTFALL',
-      `${course.courseId} requiere ${sections.length} secciones de ${minutes} min; los docentes habilitados cubren ${capacity} (${teachers.reduce((sum, teacher) => sum + availableMinutes(teacher), 0)} min disponibles)`)
     const senior = (course.cycle ?? 0) >= 7
     for (const section of sections) {
       if (excludedSections.has(section.id)) continue
@@ -248,6 +241,15 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
       })
       if (!hasWindow) exclude([section.id], 'NO_SCHEDULING_WINDOW', `${course.courseId}, sección ${section.id}: 0 franjas para bloques de ${blocks.join('/')} min`)
     }
+    const viableSections = sections.filter((section) => !excludedSections.has(section.id))
+    if (!viableSections.length) continue
+    const capacity = teachers.reduce((sum, teacher) => {
+      const fixedCount = fixedCourseSectionsByTeacher.get(teacher.id)?.get(course.courseId)?.size ?? 0
+      const cap = teacherLimitMap.get(teacher.id)?.get(course.courseId)
+      return sum + Math.min(Math.floor(availableMinutes(teacher) / minutes), cap === undefined ? viableSections.length : Math.max(0, cap - fixedCount))
+    }, 0)
+    exclude(viableSections.slice(capacity).map((item) => item.id), 'TEACHER_CAPACITY_SHORTFALL',
+      `${course.courseId} requiere ${viableSections.length} secciones de ${minutes} min; los docentes habilitados cubren ${capacity} (${teachers.reduce((sum, teacher) => sum + availableMinutes(teacher), 0)} min disponibles)`)
   }
 
   const units = makeUnits(input, remainingRequirements.filter((item) => !excludedSections.has(item.sectionId)), teachersByCourse)

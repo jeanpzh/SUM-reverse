@@ -262,24 +262,6 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             )
             continue
 
-        total_cap = 0
-        for t in eligible_teachers:
-            cap_limit = teacher_limits.get((t.id, course.courseId))
-            by_mins = t.maxWeeklyMinutes // minutes if minutes > 0 else len(c_sections)
-            total_cap += (
-                min(by_mins, cap_limit)
-                if cap_limit is not None
-                else min(by_mins, len(c_sections))
-            )
-
-        if total_cap < len(c_sections):
-            avail_sum = sum(t.maxWeeklyMinutes for t in eligible_teachers)
-            exclude_secs(
-                [s.id for s in c_sections[total_cap:]],
-                "TEACHER_CAPACITY_SHORTFALL",
-                f"{course.courseId} requiere {len(c_sections)} secciones de {minutes} min; los docentes habilitados cubren {total_cap} ({avail_sum} min disponibles)",
-            )
-
         senior = (course.cycle or 0) >= 7
         for sec in c_sections:
             if sec.id in excluded_sections:
@@ -313,6 +295,28 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     "NO_SCHEDULING_WINDOW",
                     f"{course.courseId}, sección {sec.id}: 0 franjas para bloques de {b_str} min",
                 )
+
+        viable_sections = [s for s in c_sections if s.id not in excluded_sections]
+        if not viable_sections:
+            continue
+
+        total_cap = 0
+        for t in eligible_teachers:
+            cap_limit = teacher_limits.get((t.id, course.courseId))
+            by_mins = t.maxWeeklyMinutes // minutes if minutes > 0 else len(viable_sections)
+            total_cap += (
+                min(by_mins, cap_limit)
+                if cap_limit is not None
+                else min(by_mins, len(viable_sections))
+            )
+
+        if total_cap < len(viable_sections):
+            avail_sum = sum(t.maxWeeklyMinutes for t in eligible_teachers)
+            exclude_secs(
+                [s.id for s in viable_sections[total_cap:]],
+                "TEACHER_CAPACITY_SHORTFALL",
+                f"{course.courseId} requiere {len(viable_sections)} secciones de {minutes} min; los docentes habilitados cubren {total_cap} ({avail_sum} min disponibles)",
+            )
 
     @lru_cache(maxsize=None)
     def compatible_rooms_static(capacity: int, session_type: str | None) -> tuple[RoomInput, ...]:
@@ -770,10 +774,14 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     if cohort is not None and (fixed_occupied[("cohort", cohort, day)] & bmask):
                         continue
 
-                comp_placements: list[tuple[str, int, int, int, str, str | None]] = []
+                # Evaluate up to 4 rotated room alternatives per slot on small contiguous instances
+                # so two sections with congruent indices do not collide on a single modulo room.
+                first_compat_len = 1
+                comp_room_lists: list[tuple[RoomInput, ...]] = []
+                comp_spans: list[tuple[RequiredSessionInput, int, int]] = []
                 cur = start
                 possible = True
-                for r_idx, r in enumerate(s_reqs):
+                for r in s_reqs:
                     c_start, c_end = cur, cur + r.durationMinutes
                     cur = c_end
                     if fixed_incumbent_sids:
@@ -784,33 +792,45 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                         )
                     else:
                         compat_rooms = rooms_for(sec.capacity, r.type, day, c_start, c_end)
-                    if len(compat_rooms) > 1:
-                        candidates_truncated = True
                     if not compat_rooms:
                         possible = False
                         break
-                    chosen_room = compat_rooms[
-                        (sec_idx + placed_for_teacher + t_idx + r_idx) % len(compat_rooms)
-                    ]
-                    comp_placements.append((r.id, day, c_start, c_end, chosen_room.id, r.type))
+                    comp_room_lists.append(compat_rooms)
+                    comp_spans.append((r, c_start, c_end))
                 if not possible:
                     continue
+
+                max_room_choices = min(max(len(rl) for rl in comp_room_lists), 1 if use_focused_lns else 4)
+                if any(len(rl) > max_room_choices for rl in comp_room_lists):
+                    candidates_truncated = True
 
                 in_pref = bool(pref_cal and covers_calendar(pref_cal, day, start, start + block_duration))
                 pref_bonus = 20 if in_pref else (5 if rank == 0 else 1)
 
-                var = model.new_bool_var(f"opt_{sec.id}_{teacher.id}_{day}_{start}_{placed_for_teacher}")
-                section_options[sec.id].append((var, sec.id, teacher.id, comp_placements, pref_bonus, block_duration))
-                teacher_options[teacher.id].append((var, block_duration, sec.courseId, sec.id))
+                slot_room_offset = sec_idx + placed_for_teacher + t_idx
+                for room_alt in range(max_room_choices):
+                    if placed_for_teacher >= MAX_PLACEMENTS_PER_TEACHER_SECTION:
+                        candidates_truncated = True
+                        break
+                    comp_placements: list[tuple[str, int, int, int, str, str | None]] = []
+                    for r_idx, ((r, c_start, c_end), compat_rooms) in enumerate(zip(comp_spans, comp_room_lists)):
+                        chosen_room = compat_rooms[
+                            (slot_room_offset + r_idx + room_alt) % len(compat_rooms)
+                        ]
+                        comp_placements.append((r.id, day, c_start, c_end, chosen_room.id, r.type))
 
-                for _req_id, c_day, c_start, c_end, rm_id, _stype in comp_placements:
-                    for bucket in range(c_start // bucket_minutes, c_end // bucket_minutes):
-                        teacher_slot_vars[(teacher.id, c_day, bucket)].append(var)
-                        room_slot_vars[(rm_id, c_day, bucket)].append(var)
-                        if cohort is not None:
-                            cohort_slot_vars[(sec.cycle, sec.ordinal, c_day, bucket)].append(var)
+                    var = model.new_bool_var(f"opt_{sec.id}_{teacher.id}_{day}_{start}_{placed_for_teacher}")
+                    section_options[sec.id].append((var, sec.id, teacher.id, comp_placements, pref_bonus, block_duration))
+                    teacher_options[teacher.id].append((var, block_duration, sec.courseId, sec.id))
 
-                placed_for_teacher += 1
+                    for _req_id, c_day, c_start, c_end, rm_id, _stype in comp_placements:
+                        for bucket in range(c_start // bucket_minutes, c_end // bucket_minutes):
+                            teacher_slot_vars[(teacher.id, c_day, bucket)].append(var)
+                            room_slot_vars[(rm_id, c_day, bucket)].append(var)
+                            if cohort is not None:
+                                cohort_slot_vars[(sec.cycle, sec.ordinal, c_day, bucket)].append(var)
+
+                    placed_for_teacher += 1
 
     # 1. At most 1 option per section
     for opts in section_options.values():
