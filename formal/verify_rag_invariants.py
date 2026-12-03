@@ -23,7 +23,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from z3 import And, Bool, If, Implies, Int, Not, Or, Real, Solver, ToReal, sat, unsat
+from z3 import (
+    And, Bool, Const, EmptySet, If, Implies, Int, IntSort, IsMember, IsSubset,
+    Not, Or, Real, SetAdd, SetSort, Solver, ToReal, sat, unsat,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "planning-engine"))
@@ -395,46 +398,51 @@ def verify_all() -> list[VerificationResult]:
     # RAG-INV-07: Normative generate_answer citation grounding & abstention soundness
     # (planning-engine/rag_chain.py)
     # ------------------------------------------------------------------
-    s = Solver()
     is_supported = Bool("is_supported")
-    has_citations = Bool("has_citations")
-    cits_subset_allowed = Bool("cits_subset_allowed")
-    cits_unique = Bool("cits_unique")
-    cited_equals_cits = Bool("cited_equals_cits")
+    citation_id = Int("citation_id")
+    citation_ids = SetSort(IntSort())
+    empty = EmptySet(IntSort())
+    retrieved_ids = Const("retrieved_ids", citation_ids)
+    draft_ids = Const("draft_ids", citation_ids)
+    inline_ids = Const("inline_ids", citation_ids)
+    separate_ids = Const("separate_ids", citation_ids)
     has_forbidden_pattern = Bool("has_forbidden_pattern")
-    llm_ok = And(
-        is_supported,
-        has_citations,
-        cits_subset_allowed,
-        cits_unique,
-        cited_equals_cits,
-        Not(has_forbidden_pattern),
-    )
-    mode_is_llm = llm_ok
-    has_auth_disclaimer = True  # prepended unconditionally when mode_is_llm
-    # Invariant: llm-assisted mode implies supported, grounded, clean, and disclaimer preserved
+    eligible = And(is_supported, retrieved_ids != empty, Not(has_forbidden_pattern))
+    valid_draft = And(draft_ids != empty, IsSubset(draft_ids, retrieved_ids))
+    new_accepts = And(eligible, valid_draft, inline_ids == draft_ids)
+    # Model the old citation gate at the set level, with a valid, unique list.
+    old_accepts = And(eligible, inline_ids != empty, IsSubset(inline_ids, retrieved_ids), inline_ids == separate_ids)
+
+    # The old protocol could lose a source cited in the documentary answer.
+    missing_draft_citation = And(IsMember(citation_id, draft_ids), Not(IsMember(citation_id, inline_ids)))
+    witness_inline = SetAdd(empty, 1)
+    witness_draft = SetAdd(witness_inline, 2)
+    s = Solver()
     s.add(
-        Not(
-            Implies(
-                mode_is_llm,
-                And(
-                    is_supported,
-                    has_citations,
-                    cits_subset_allowed,
-                    cits_unique,
-                    cited_equals_cits,
-                    Not(has_forbidden_pattern),
-                    has_auth_disclaimer,
-                ),
-            )
-        )
+        valid_draft, old_accepts, missing_draft_citation,
+        retrieved_ids == SetAdd(witness_draft, 3),
+        draft_ids == witness_draft,
+        inline_ids == witness_inline,
+        separate_ids == witness_inline,
     )
+    assert s.check() == sat
+
+    s = Solver()
+    s.add(new_accepts, Or(
+        Not(is_supported),
+        inline_ids == empty,
+        has_forbidden_pattern,
+        And(IsMember(citation_id, inline_ids), Not(IsMember(citation_id, retrieved_ids))),
+        missing_draft_citation,
+    ))
     assert s.check() == unsat
     results.append(VerificationResult(
         id="RAG-INV-07",
         module="planning-engine/rag_chain.py",
-        invariant="generate_answer emits mode='llm-assisted' only when status='supported', citations are unique & subset of retrieved IDs, in-text refs match citationIds, no forbidden URL/HTML exists, and authorization disclaimer is prepended",
+        invariant="Accepted summaries preserve the nonempty set of canonical draft references, require supported evidence, and contain no detected forbidden markup.",
         status="PROVED (UNSAT)",
+        pre_fix_witness={"retrievedIds": [1, 2, 3], "draftIds": [1, 2], "inlineIds": [1], "citationIds": [1]},
+        notes="Set model of parsed IDs. The public-query property test covers parsing, fallback, preservation of canonical citations and the disclaimer.",
     ))
 
     # ------------------------------------------------------------------

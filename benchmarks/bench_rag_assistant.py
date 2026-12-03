@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -47,10 +48,9 @@ class StubNormativeModel:
     def with_structured_output(self, schema):
         def reply(messages):
             payload = json.loads(messages[1]["content"])
-            cid = payload["citations"][0]["id"]
+            refs = re.findall(r"\[[^\]]+\]", payload["documentaryDraft"])
             return schema.model_validate({
-                "answer": f"Resumen documental basado en [{cid}].",
-                "citationIds": [cid],
+                "answer": "Resumen documental basado en " + " ".join(refs) + ".",
             })
         return RunnableLambda(reply)
 

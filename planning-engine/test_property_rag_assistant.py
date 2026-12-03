@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
@@ -39,6 +39,7 @@ from normative_relevance import ambiguous_followup, contextual_question, facets,
 from rag_chain import generate_answer, hybrid_search_documents
 from rag_models import embedding_profile
 from rag_sources import _validate, load_corpus
+from test_normative import request, synthetic_chunk
 
 
 # ---------------------------------------------------------------------------
@@ -306,7 +307,7 @@ def test_generate_answer_citation_grounding_and_forbidden_markup_property(forbid
         question="carga lectiva maxima docente ordinario",
         context=NormativeContext(facultyId="FISI", academicPeriod="2026-II", asOf="2026-08-01", teacherType="ordinario"),
         status="supported",
-        answer="Extracto base.",
+        answer=f"Extracto base [{cit.id}].",
         retrievalMode="lexical-only",
         citations=[cit],
         gaps=[],
@@ -314,7 +315,7 @@ def test_generate_answer_citation_grounding_and_forbidden_markup_property(forbid
 
     class BadMarkupModel:
         def with_structured_output(self, schema):
-            return RunnableLambda(lambda _msgs: schema.model_validate({"answer": f"Ver {forbidden} [{cit.id}]", "citationIds": [cit.id]}))
+            return RunnableLambda(lambda _msgs: schema.model_validate({"answer": f"Ver {forbidden} [{cit.id}]"}))
 
     out_bad = asyncio.run(generate_answer(base_supported, {"SUM_LLM_TIMEOUT_MS": "5000"}, model_factory=lambda _e: (BadMarkupModel(), "synthetic / test")))
     assert out_bad.generation is not None
@@ -331,12 +332,40 @@ def test_generate_answer_citation_grounding_and_forbidden_markup_property(forbid
     # Good output always prepends authorization disclaimer
     class GoodModel:
         def with_structured_output(self, schema):
-            return RunnableLambda(lambda _msgs: schema.model_validate({"answer": f"Resumen verificado [{cit.id}].", "citationIds": [cit.id]}))
+            return RunnableLambda(lambda _msgs: schema.model_validate({"answer": f"Resumen verificado [{cit.id}]."}))
 
     out_good = asyncio.run(generate_answer(base_supported, {"SUM_LLM_TIMEOUT_MS": "5000"}, model_factory=lambda _e: (GoodModel(), "synthetic / test")))
     assert out_good.generation is not None
     assert out_good.generation.mode == "llm-assisted"
     assert out_good.answer.startswith("Estas citas no conceden autorización para modificar cargas.\n")
+
+
+@settings(max_examples=40, deadline=None)
+@given(references=st.lists(st.sampled_from(['alpha', 'beta', 'gamma', 'outside']), max_size=12))
+@example(references=['alpha'])
+@example(references=['alpha', 'beta', 'alpha'])
+@example(references=['alpha', 'beta', 'gamma'])
+def test_normative_query_preserves_exact_documentary_references(references):
+    answer = 'Resumen documental. ' + ' '.join(f'[{ref}]' for ref in references)
+
+    class Model:
+        def with_structured_output(self, schema):
+            return RunnableLambda(lambda _: schema.model_validate({'answer': answer}))
+
+    chunks = [synthetic_chunk('alpha', related=['gamma']), synthetic_chunk('beta'), synthetic_chunk('gamma')]
+    baseline = NormativeRetriever(chunks, env={'SUM_RAG_GENERATION_MODE': 'extractive'}).query(request())
+    result = NormativeRetriever(chunks, env={}, model_factory=lambda _: (Model(), 'synthetic')).query(request())
+
+    assert result.status == baseline.status == 'supported'
+    assert result.citations == baseline.citations
+    assert {citation.id for citation in result.citations} == {'alpha', 'beta', 'gamma'}
+    assert '[alpha]' in baseline.answer and '[beta]' in baseline.answer and '[gamma]' not in baseline.answer
+    if set(references) == {'alpha', 'beta'}:
+        assert result.generation.mode == 'llm-assisted'
+        assert result.answer == 'Estas citas no conceden autorización para modificar cargas.\n' + answer
+    else:
+        assert result.generation.fallbackReason == 'invalid_llm_output'
+        assert result.answer == baseline.answer
 
 
 # ---------------------------------------------------------------------------

@@ -158,7 +158,6 @@ class NormativeRetriever:
         self.embedder = embedder
         self._docs_by_id: dict[str, Document] = {}
         self._citations_by_id: dict[str, NormativeCitation] = {}
-        self._citation_dicts_by_id: dict[str, dict] = {}
         self._tokens_by_id: dict[str, list[str]] = {}
         self._token_sets_by_id: dict[str, frozenset[str]] = {}
         self._bm25_cache: dict[tuple[str, ...], tuple] = {}
@@ -175,7 +174,6 @@ class NormativeRetriever:
                 raise ValueError('Corrupt corpus excerpt')
             self._docs_by_id[c['id']] = Document(page_content=c['excerpt'], metadata=c | {'excerptSha256': digest})
             cit_dict = {key: c[key] for key in NormativeCitation.model_fields}
-            self._citation_dicts_by_id[c['id']] = cit_dict
             self._citations_by_id[c['id']] = NormativeCitation(**cit_dict)
             toks = list(tokens(c['excerpt']))
             self._tokens_by_id[c['id']] = toks
@@ -353,7 +351,7 @@ class NormativeRetriever:
             return result
         # Synchronous public query also supports callers already in an event loop.
         def generate():
-            return _run_sync(generate_answer(result, self.env, self.model_factory, citation_dicts=self._citation_dicts_by_id))
+            return _run_sync(generate_answer(result, self.env, self.model_factory))
         try:
             asyncio.get_running_loop()
         except RuntimeError:
