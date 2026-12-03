@@ -23,7 +23,14 @@ export function engineUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   const candidate = raw || DEFAULT_ENGINE_URL
   try {
     const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]', '::1'].includes(parsed.hostname)) return null
+    if (
+      parsed.protocol !== 'http:' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      !['127.0.0.1', 'localhost', '[::1]', '::1'].includes(parsed.hostname)
+    ) return null
     return parsed.toString().replace(/\/$/, '')
   } catch {
     return null
