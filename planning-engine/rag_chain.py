@@ -7,7 +7,6 @@ from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableLambda
 from langchain_core.vectorstores import InMemoryVectorStore
-from langchain_community.retrievers import BM25Retriever
 from pydantic import BaseModel, ConfigDict, Field
 from rank_bm25 import BM25Plus
 from rag_models import CallableEmbeddings, create_chat_model
@@ -22,20 +21,30 @@ class HybridRetriever(BaseRetriever):
     semantic_used: bool = False
     failure_reason: str | None = None
     repository_failure_reason: str = 'not_configured'
+    cached_bm25: object = None
+    cached_token_sets: dict[str, frozenset[str]] | None = None
 
     def _get_relevant_documents(self, query, *, run_manager):
         if not self.documents:
             return []
-        words = set(self.tokenize(query))
+        query_tokens = self.tokenize(query)
+        words = set(query_tokens)
         if not words:
             return []
         # BM25 ranks actual LangChain Documents. Zero-overlap rows are not evidence.
-        lexical = BM25Retriever(
-            docs=self.documents, preprocess_func=self.tokenize, k=len(self.documents),
-            vectorizer=BM25Plus([self.tokenize(d.page_content) or [''] for d in self.documents]),
-        ).invoke(query)
-        lexical = [d for d in lexical if words.intersection(self.tokenize(d.page_content))]
-        ranks = {d.metadata['id']: 1 / (60 + rank) for rank, d in enumerate(lexical, 1)}
+        if self.cached_bm25 is not None and self.cached_token_sets is not None:
+            vectorizer = self.cached_bm25
+            token_sets = self.cached_token_sets
+        else:
+            tokenized = [self.tokenize(d.page_content) for d in self.documents]
+            vectorizer = BM25Plus([toks or [''] for toks in tokenized])
+            token_sets = {d.metadata['id']: frozenset(toks) for d, toks in zip(self.documents, tokenized)}
+        scores = vectorizer.get_scores(query_tokens)
+        scored_indices = sorted(
+            (i for i, d in enumerate(self.documents) if not words.isdisjoint(token_sets[d.metadata['id']])),
+            key=lambda i: (-float(scores[i]), i),
+        )
+        ranks = {self.documents[idx].metadata['id']: 1 / (60 + rank) for rank, idx in enumerate(scored_indices, 1)}
         canonical = {d.metadata['id']: d for d in self.documents}
         try:
             if self.callable_embedder is not None:

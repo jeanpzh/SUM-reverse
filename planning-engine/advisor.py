@@ -21,6 +21,46 @@ from solver import is_eligible_for_course
 MAX_WEEKLY_MINUTES = 2400
 
 
+_REHYDRATE_RE = re.compile(r'DOCENTE_\d{3,}')
+_WORD_SPAN_RE = re.compile(r'\w+')
+
+
+def _trie_regex(words: list[str]) -> str:
+    """Compile a list of strings into a compact prefix-tree regex for fast C-level matching."""
+    trie: dict = {}
+    for w in words:
+        node = trie
+        for ch in w:
+            node = node.setdefault(ch, {})
+        node[""] = True
+
+    def emit(node: dict) -> str:
+        end = "" in node
+        children = [(k, v) for k, v in node.items() if k != ""]
+        if not children:
+            return ""
+        parts = []
+        singles = []
+        for ch, sub in sorted(children):
+            tail = emit(sub)
+            if not tail:
+                singles.append(re.escape(ch))
+            else:
+                parts.append(re.escape(ch) + tail)
+        if len(singles) > 1:
+            parts.append("[" + "".join(singles) + "]")
+        elif len(singles) == 1:
+            parts.append(singles[0])
+        body = parts[0] if len(parts) == 1 else "(?:" + "|".join(parts) + ")"
+        if end:
+            if len(parts) == 1 and (len(body) == 1 or (body.startswith("[") and body.endswith("]"))):
+                return body + "?"
+            return f"(?:{body})?"
+        return body
+
+    return emit(trie)
+
+
 class AdvisorPrivacyCodec:
     """Symmetric pseudonymizer so teacher personal names never leave the machine."""
 
@@ -29,6 +69,9 @@ class AdvisorPrivacyCodec:
         self._id_to_alias: dict[str, str] = {}
         self._alias_to_name: dict[str, str] = {}
         self._name_to_alias: dict[str, str] = {}
+        self._sanitize_pattern: re.Pattern[str] | None = None
+        self._sanitize_pattern_ci: re.Pattern[str] | None = None
+        self._sanitize_aliases: dict[str, str] | None = None
 
         for idx, (t_id, name) in enumerate(sorted(teacher_names.items()), start=1):
             clean = (name or t_id).strip()
@@ -43,21 +86,39 @@ class AdvisorPrivacyCodec:
         return self._id_to_alias.get(teacher_id, "DOCENTE_000")
 
     def sanitize_text(self, text: str) -> str:
-        replacements = {**self._id_to_alias, **self._name_to_alias}
-        if not replacements:
+        if not text:
             return text
-        pattern = re.compile(r'(?<![\w])(?:' + '|'.join(re.escape(x) for x in sorted(replacements, key=len, reverse=True)) + r')(?![\w])', re.IGNORECASE)
-        aliases = {k.casefold(): v for k, v in replacements.items()}
-        result = pattern.sub(lambda match: aliases[match.group().casefold()], text)
-        return result
+        if self._sanitize_pattern is None:
+            replacements = {**self._id_to_alias, **self._name_to_alias}
+            if not replacements:
+                return text
+            aliases = {k.casefold(): v for k, v in replacements.items()}
+            self._sanitize_aliases = aliases
+            trie_body = _trie_regex(list(aliases.keys()))
+            self._sanitize_pattern = re.compile(r'(?<![\w])' + trie_body + r'(?![\w])')
+            self._sanitize_pattern_ci = re.compile(r'(?<![\w])' + trie_body + r'(?![\w])', re.IGNORECASE)
+        assert self._sanitize_aliases is not None
+        aliases = self._sanitize_aliases
+        low = text.casefold()
+        if len(low) == len(text):
+            out: list[str] = []
+            last = 0
+            for m in self._sanitize_pattern.finditer(low):
+                s, e = m.span()
+                out.append(text[last:s])
+                out.append(aliases[m.group()])
+                last = e
+            if last == 0:
+                return text
+            out.append(text[last:])
+            return ''.join(out)
+        assert self._sanitize_pattern_ci is not None
+        return self._sanitize_pattern_ci.sub(lambda m: aliases[m.group().casefold()], text)
 
     def rehydrate_text(self, text: str) -> str:
-        result = text
-        for alias, real_name in sorted(
-            self._alias_to_name.items(), key=lambda item: len(item[0]), reverse=True
-        ):
-            result = result.replace(alias, real_name)
-        return result
+        if not self._alias_to_name or "DOCENTE_" not in text:
+            return text
+        return _REHYDRATE_RE.sub(lambda m: self._alias_to_name.get(m.group(), m.group()), text)
 
 
 def build_deterministic_analysis(
@@ -94,16 +155,18 @@ def build_deterministic_analysis(
             a.interval.endMinute - a.interval.startMinute
         )
 
+    eligible_by_course: dict[str, list] = defaultdict(list)
+    for t in req.teachers:
+        for cid in t.courseIds:
+            if cid in pending_by_course and is_eligible_for_course(t, cid, has_policy):
+                eligible_by_course[cid].append(t)
+
     reserved_minutes: dict[str, int] = defaultdict(int)
     for course_id, p_items in sorted(pending_by_course.items()):
         course = courses_by_id.get(course_id)
         if not course:
             continue
-        eligible = [
-            t
-            for t in req.teachers
-            if is_eligible_for_course(t, course_id, has_policy)
-        ]
+        eligible = eligible_by_course.get(course_id)
         if not eligible:
             continue
         pending_mins = sum(item.durationMinutes for item in p_items)
@@ -246,20 +309,20 @@ def build_deterministic_analysis(
     missing_teacher_names: list[str] = []
     unqualified_sessions = 0
 
+    ref_teachers_by_course: dict[str, list] = defaultdict(list)
+    for rt in req.referenceTeachers:
+        if rt.id not in workspace_teacher_ids:
+            for cid in rt.courseIds:
+                if cid in pending_by_course:
+                    ref_teachers_by_course[cid].append(rt)
+
+    missing_teacher_set: set[str] = set()
     for course_id, p_items in pending_by_course.items():
-        eligible = [
-            t
-            for t in req.teachers
-            if is_eligible_for_course(t, course_id, has_policy)
-        ]
-        if not eligible:
+        if not eligible_by_course.get(course_id):
             unqualified_sessions += len(p_items)
-            for rt in req.referenceTeachers:
-                if (
-                    rt.id not in workspace_teacher_ids
-                    and course_id in rt.courseIds
-                    and rt.id not in missing_teacher_ids
-                ):
+            for rt in ref_teachers_by_course.get(course_id, ()):
+                if rt.id not in missing_teacher_set:
+                    missing_teacher_set.add(rt.id)
                     missing_teacher_ids.append(rt.id)
                     missing_teacher_names.append(rt.name)
 
