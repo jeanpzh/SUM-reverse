@@ -1,0 +1,28 @@
+# Bug-to-Property Test & Formal Invariant Traceability Catalog
+
+Every historical bugfix commit in the repository and every Z3 counterexample discovered during formal verification is mapped below to an executable generative property test (`hypothesis` / `fast-check`) and/or a machine-checked Z3 SMT proof (`formal/verify_invariants.py`).
+
+## Property-Based Test Suites
+
+| Commit / ID | Historical Bug / Defect | Universal Property / Invariant | Verification File |
+|---|---|---|---|
+| `457dafd` | RAG degradation leaked raw error strings or misreported retrieval mode | `retrieval_failure` always maps to allowlisted codes; logs never emit secrets/DSNs; degraded retrieval never reports `hybrid` | `planning-engine/test_property_bugs.py` |
+| `1fb2e7e` | Mounted Bedrock bearer token not shared with embeddings or leaked in errors | Direct bearer overrides file; invalid tokens raise `BedrockCredentialError` without leaking token; `os.environ` is never mutated | `planning-engine/test_property_bugs.py` |
+| `3be0b57`, `6923cae` | Unfocused normative citations, salary queries misclassified, ambiguous follow-ups fabricated | Citations `<= 8`, URLs in allowlist, `page >= 1`, non-`ordinario` never `supported`, ambiguous follow-ups without antecedent yield `[]` | `planning-engine/test_property_bugs.py` |
+| `e317895`, `INV-15` | Bounded single-room modulo rotation missed feasible multi-room assignments | Small feasible 2..4 room instances solve completely and satisfy all hard constraints | `planning-engine/test_property_bugs.py`, `formal/verify_invariants.py` |
+| `INV-16`, `0e09464`, `8dd9185` | `TEACHER_CAPACITY_SHORTFALL` precheck sliced off room-feasible sections before `NO_COMPATIBLE_ROOM` | Room/window-infeasible sections never starve room-feasible sections; generator outputs always pass validator & delivery | `planning-engine/test_property_bugs.py`, `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `advisor-privacy` | Unicode multi-char casefold (e.g. `İ` -> `i\u0307`) bypassed pseudonymizer | `AdvisorPrivacyCodec` strips all names/IDs across Unicode letters, is idempotent, and round-trips aliases | `planning-engine/test_property_bugs.py` |
+| `b92e2d3`, `INV-17` | Teacher load recommendation bounds & default-selection safety | Load patches strictly increase expandable load, never exceed `MAX_WEEKLY_MINUTES` (2400), and keep `recommendedByDefault=False` | `planning-engine/test_property_bugs.py`, `formal/verify_invariants.py` |
+| `08e4b06`, `d394c49` | Duration histogram bucket mismatch between pool and store metrics | `POOL_BUCKETS == STORE_BUCKETS`, strictly increasing, bucket counts sum to `count` | `backend/test/property-bugs.spec.ts` |
+| `8af63cc`, `d394c49` | Unavailable read pools / PG errors leaked raw failures | `classifyStorageError` always maps arbitrary errors into bounded `STORAGE_ERROR_CAUSES` | `backend/test/property-bugs.spec.ts` |
+| `INV-03` | Interval overlap boundary errors | Half-open overlap is symmetric; boundary-adjacent `[s,m)` and `[m,e)` never overlap | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `INV-11` | `validateAcademicSchedule` omitted `THESIS_COURSE_IDS` FISI/synthetic check under `planningPolicy` | Validator rejects non-FISI/non-synthetic teachers on thesis courses under `planningPolicy=true` | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `INV-12`, `7f03c55` | `limit-teacher-load` objection could increase `maxWeeklyMinutes` | `applyRoundOperationToTeacher('limit-teacher-load')` is monotonically non-increasing (`Math.min`) | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `INV-06`, `7f03c55` | Interval subtraction ordering/edge bugs | `subtractRoundIntervals` produces sorted, disjoint, non-adjacent intervals with exact minute membership | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `INV-08`, `7f03c55` | School resolution bypassing `maxRounds` readiness rule | `isRoundReviewReady` is always `false` before `maxRounds` when any teacher lacks `conformity` | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `INV-01`, `INV-02`, `b1404e3` | Section opening / readjusted demand rounding | `K + count*T >= D > K + (count-1)*T` and `ceil(readjustedEstimatedDemand / T) == n + count` | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `INV-13`, `INV-14`, `adc7ca7` | `failures >= 5` silently dropped; `SECTION_FULL` ignored `canEvaluate('SECTION-CAPACITY')` | All `failures >= 4` trigger ineligibility/gap; `SECTION_FULL` fires iff `canEvaluate('SECTION-CAPACITY')` | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `b21e485`, `INV-07` | Credit load bounds & retake inclusion | Credits `> max` rejected under all exceptions; mandatory retakes enforced for attempts `< 3` and flagged for `>= 3` | `backend/test/property-bugs.spec.ts`, `formal/verify_invariants.py` |
+| `79d8be7`, `36ab118` | Week view overlapping blocks collided / overflowed (WV-1..WV-4) | `computeWeekDayLayout` separates all overlapping blocks, bounds widths in `[0,100]%`, and is permutation-invariant | `client/src/data/property-bugs.test.ts`, `formal/verify_invariants.py` |
+| `f079cdf`, `efffdeb` | Controlled tour navigation out-of-bounds / RTL arrow mismatch | `getTourStepTransition` clamps to `[0, total]`; `getTourArrowKeyRequest` swaps in RTL and guards step 0 | `client/src/data/property-bugs.test.ts` |
+| `ab21d8b`, `4e6acae`, `c4bdce2` | Time formatting (`24:00`), section count rounding, accent search | `formatAcademicMinute` never emits `24:*`; `calculatePresentedSections == ceil(d/c)`; `normalizeAcademicSearch` is idempotent | `client/src/data/property-bugs.test.ts` |

@@ -93,10 +93,15 @@ class AdvisorPrivacyCodec:
             if not replacements:
                 return text
             aliases = {k.casefold(): v for k, v in replacements.items()}
+            # Keep raw lowered keys alongside casefold keys so multi-char casefold codepoints
+            # (e.g. Turkish 'İ' -> 'i\u0307' or German 'ß' -> 'ss') still match under re.IGNORECASE.
+            raw_keys = sorted(replacements.keys(), key=len, reverse=True)
             self._sanitize_aliases = aliases
-            trie_body = _trie_regex(list(aliases.keys()))
-            self._sanitize_pattern = re.compile(r'(?<![\w])' + trie_body + r'(?![\w])')
-            self._sanitize_pattern_ci = re.compile(r'(?<![\w])' + trie_body + r'(?![\w])', re.IGNORECASE)
+            self._sanitize_pattern = re.compile(r'(?<![\w])' + _trie_regex(list(aliases.keys())) + r'(?![\w])')
+            self._sanitize_pattern_ci = re.compile(
+                r'(?<![\w])(?:' + '|'.join(re.escape(k) for k in raw_keys) + r')(?![\w])',
+                re.IGNORECASE,
+            )
         assert self._sanitize_aliases is not None
         aliases = self._sanitize_aliases
         low = text.casefold()
