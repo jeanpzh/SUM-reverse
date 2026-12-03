@@ -1,13 +1,44 @@
 """Extractive, cited documentary explanation; never an applicability decision."""
+from functools import lru_cache
 import re
 from normative_relevance import normalized
 
+_PREFIX_RE = re.compile(r'^(?:Artículo\s+\d+|PRIMERA|SEGUNDA|TERCERA|CUARTA|QUINTA)\.\s*')
+_SENTENCE_SPLIT_RE = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÜÑ])')
+_FACET_SENTENCE_RE = {
+    'approval': re.compile(r'aprob|resoluci'),
+    'research': re.compile(r'renacyt|constancia|vrip'),
+    'paid-teaching': re.compile(r'posgrado|retribucion'),
+    'load': re.compile(r'maxim|solicitar|declaracion|voluntari'),
+}
 
-def _sentences(excerpt):
+
+@lru_cache(maxsize=512)
+def _sentences(excerpt: str) -> tuple[str, ...]:
     # Strip only a leading document label; all explanatory words come from the
     # reviewed excerpt. Keep decimal section numbers and abbreviations intact.
-    text = re.sub(r'^(?:Artículo\s+\d+|PRIMERA|SEGUNDA|TERCERA|CUARTA|QUINTA)\.\s*', '', excerpt)
-    return re.split(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÜÑ])', text)
+    text = _PREFIX_RE.sub('', excerpt)
+    return tuple(_SENTENCE_SPLIT_RE.split(text))
+
+
+@lru_cache(maxsize=1024)
+def _citation_body(excerpt: str, facet: str | None) -> str:
+    sentences = _sentences(excerpt)
+    pattern = _FACET_SENTENCE_RE.get(facet) if facet else None
+    if pattern is not None:
+        chosen = [s for s in sentences if pattern.search(normalized(s))]
+        if facet == 'approval':
+            chosen = chosen[:2]
+    else:
+        chosen = list(sentences[:2])
+    if not chosen:
+        chosen = list(sentences[:2])
+    # Preserve complete sentences and avoid detached conditions. A long
+    # sentence remains available in canonical Sources instead of clipping it.
+    body = ' '.join(chosen)
+    if len(body) > 1450:
+        body = ' '.join(chosen[:1])
+    return body
 
 
 def documentary_answer(citations, primary_ids, facet, teacher_type, conflict=False):
@@ -23,29 +54,7 @@ def documentary_answer(citations, primary_ids, facet, teacher_type, conflict=Fal
                     'No corresponde trasladar el máximo previsto para docentes ordinarios.')
         return 'No se encontró evidencia suficiente para responder esta pregunta con los filtros consultados.'
     primary = [c for c in citations if c.id in primary_ids] or citations[:1]
-    sections = []
-    for citation in primary[:2]:
-        sentences = _sentences(citation.excerpt)
-        if facet == 'hour':
-            chosen = sentences[:2]
-        elif facet == 'approval':
-            chosen = [s for s in sentences if re.search(r'aprob|resoluci', normalized(s))][:2]
-        elif facet == 'research':
-            chosen = [s for s in sentences if re.search(r'renacyt|constancia|vrip', normalized(s))]
-        elif facet == 'paid-teaching':
-            chosen = [s for s in sentences if re.search(r'posgrado|retribucion', normalized(s))]
-        elif facet == 'load':
-            chosen = [s for s in sentences if re.search(r'maxim|solicitar|declaracion|voluntari', normalized(s))]
-        else:
-            chosen = sentences[:2]
-        if not chosen:
-            chosen = sentences[:2]
-        # Preserve complete sentences and avoid detached conditions. A long
-        # sentence remains available in canonical Sources instead of clipping it.
-        body = ' '.join(chosen)
-        if len(body) > 1450:
-            body = ' '.join(chosen[:1])
-        sections.append(f'{body} [{citation.id}]')
+    sections = [f'{_citation_body(c.excerpt, facet)} [{c.id}]' for c in primary[:2]]
     if conflict:
         sections.insert(0, 'Las fuentes están en conflicto; estos extractos no determinan cuál prevalece.')
     sections.append('Respuesta extractiva del documento: no confirma vigencia ni concede autorización individual.')

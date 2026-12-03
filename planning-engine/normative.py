@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import asyncio
+import threading
 from pathlib import Path
 import re
 import unicodedata
@@ -15,7 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from langchain_core.documents import Document
 from rank_bm25 import BM25Plus
-from rag_chain import HybridRetriever, generate_answer
+from rag_chain import HybridRetriever, generate_answer, hybrid_search_documents
 from normative_relevance import contextual_question, retrieval_question, facets, focus_documents, ambiguous_followup
 from normative_answer import documentary_answer, query_next_step
 
@@ -111,9 +112,23 @@ _STOP_WORDS = frozenset({'de', 'la', 'el', 'los', 'las', 'en', 'y', 'un', 'una',
 _WORD_RE = re.compile(r'\w+')
 
 
-def tokens(text):
-    text = ''.join(c for c in unicodedata.normalize('NFKD', text.lower()) if not unicodedata.combining(c))
-    return [w for w in _WORD_RE.findall(text) if w not in _STOP_WORDS and len(w) > 1]
+@lru_cache(maxsize=512)
+def tokens(text: str) -> tuple[str, ...]:
+    lowered = text.lower()
+    if not lowered.isascii():
+        lowered = ''.join(c for c in unicodedata.normalize('NFKD', lowered) if not unicodedata.combining(c))
+    return tuple(w for w in _WORD_RE.findall(lowered) if w not in _STOP_WORDS and len(w) > 1)
+
+
+_THREAD_LOOP = threading.local()
+
+
+def _run_sync(coro):
+    loop = getattr(_THREAD_LOOP, 'loop', None)
+    if loop is None or loop.is_closed():
+        loop = asyncio.new_event_loop()
+        _THREAD_LOOP.loop = loop
+    return loop.run_until_complete(coro)
 
 
 class NormativeRetriever:
@@ -143,9 +158,11 @@ class NormativeRetriever:
         self.embedder = embedder
         self._docs_by_id: dict[str, Document] = {}
         self._citations_by_id: dict[str, NormativeCitation] = {}
+        self._citation_dicts_by_id: dict[str, dict] = {}
         self._tokens_by_id: dict[str, list[str]] = {}
         self._token_sets_by_id: dict[str, frozenset[str]] = {}
-        self._bm25_cache: dict[tuple[str, ...], tuple[BM25Plus, dict[str, frozenset[str]]]] = {}
+        self._bm25_cache: dict[tuple[str, ...], tuple] = {}
+        self._eligible_cache: dict[tuple[str, str, str, str], tuple] = {}
         ids = set()
         for c in self.chunks:
             if c['id'] in ids:
@@ -157,8 +174,10 @@ class NormativeRetriever:
             if 'excerptSha256' in c and digest != c['excerptSha256']:
                 raise ValueError('Corrupt corpus excerpt')
             self._docs_by_id[c['id']] = Document(page_content=c['excerpt'], metadata=c | {'excerptSha256': digest})
-            self._citations_by_id[c['id']] = NormativeCitation(**{key: c[key] for key in NormativeCitation.model_fields})
-            toks = tokens(c['excerpt'])
+            cit_dict = {key: c[key] for key in NormativeCitation.model_fields}
+            self._citation_dicts_by_id[c['id']] = cit_dict
+            self._citations_by_id[c['id']] = NormativeCitation(**cit_dict)
+            toks = list(tokens(c['excerpt']))
             self._tokens_by_id[c['id']] = toks
             self._token_sets_by_id[c['id']] = frozenset(toks)
 
@@ -187,9 +206,12 @@ class NormativeRetriever:
         self._bm25_cache[eligible_ids] = entry
         return entry
 
-    def query(self, req: NormativeRequest) -> NormativeResponse:
-        # Apply explicit applicability BEFORE either ranking path, including expansion.
-        eligible = [c for c in self.chunks if c['scope'] in ['UNMSM', req.facultyId]
+    def _get_eligible(self, req: NormativeRequest):
+        key = (req.facultyId, req.academicPeriod, req.asOf, req.teacherType)
+        cached = self._eligible_cache.get(key)
+        if cached is not None:
+            return cached
+        eligible = [c for c in self.chunks if c['scope'] in ('UNMSM', req.facultyId)
                     and req.facultyId in c['facultyIds']
                     and (not c['periods'] or req.academicPeriod in c['periods'])
                     and req.teacherType in c['teacherTypes']
@@ -198,7 +220,19 @@ class NormativeRetriever:
                     and (not c['effectiveTo'] or req.asOf <= c['effectiveTo'])]
         eligible_ids = tuple(c['id'] for c in eligible)
         documents = [self._docs_by_id[cid] for cid in eligible_ids]
+        by_id = {c['id']: c for c in eligible}
         bm25_entry = self._get_bm25(eligible_ids) if eligible_ids else None
+        all_conflict_pairs = tuple(
+            (c['id'], target) for c in eligible for target in c.get('conflictsWith', ()) if target in by_id
+        )
+        entry = (eligible, eligible_ids, documents, by_id, bm25_entry, all_conflict_pairs)
+        if len(self._eligible_cache) < 128:
+            self._eligible_cache[key] = entry
+        return entry
+
+    def query(self, req: NormativeRequest) -> NormativeResponse:
+        # Apply explicit applicability BEFORE either ranking path, including expansion.
+        eligible, eligible_ids, documents, by_id, bm25_entry, all_conflict_pairs = self._get_eligible(req)
         subject, _ = contextual_question(req.question, req.previousQuestion)
         facet = facets(subject)
         r_question = retrieval_question(subject)
@@ -229,15 +263,21 @@ class NormativeRetriever:
                     failure_reason = retrieval_failure(self.repository_failure_reason)
                     log_retrieval_failure(failure_reason)
         else:
-            bm25, token_sets = (bm25_entry[0], bm25_entry[1]) if bm25_entry else (None, None)
-            retriever = HybridRetriever(documents=documents, tokenize=tokens,
-                                        repository=self.repository, callable_embedder=self.embedder,
-                                        repository_failure_reason=self.repository_failure_reason,
-                                        cached_bm25=bm25, cached_token_sets=token_sets)
-            ranked = retriever._get_relevant_documents(r_question, run_manager=None)
-            degraded = retriever.degraded
-            semantic_used = retriever.semantic_used
-            failure_reason = retriever.failure_reason
+            bm25, token_sets, postings, base_idf_delta = (
+                (bm25_entry[0], bm25_entry[1], bm25_entry[2], bm25_entry[3]) if bm25_entry else (None, None, None, None)
+            )
+            ranked, degraded, semantic_used, failure_reason = hybrid_search_documents(
+                documents,
+                r_question,
+                tokens,
+                repository=self.repository,
+                callable_embedder=self.embedder,
+                repository_failure_reason=self.repository_failure_reason,
+                cached_bm25=bm25,
+                cached_token_sets=token_sets,
+                cached_postings=postings,
+                cached_base_idf_delta=base_idf_delta,
+            )
         unresolved = ambiguous_followup(req.question) and not req.previousQuestion
         selected_docs = [] if unresolved else focus_documents(ranked, facet, subject)
         primary_ids = {d.metadata['id'] for d in selected_docs}
@@ -252,16 +292,14 @@ class NormativeRetriever:
             from rag_diagnostics import RETRIEVAL_GAPS, retrieval_failure
             gaps.append(RETRIEVAL_GAPS[retrieval_failure(failure_reason)])
         ids = {c['id'] for c in selected}
-        by_id = {c['id']: c for c in eligible}
         for c in list(selected):
-            for related in c.get('related', []):
+            for related in c.get('related', ()):
                 match = by_id.get(related)
                 if match and related not in ids:
                     selected.append(match)
                     ids.add(related)
         # Detect applicable conflicts before the citation cap, including reverse links.
-        pairs = [(c['id'], target) for c in eligible for target in c.get('conflictsWith', [])
-                 if target in by_id and (c['id'] in ids or target in ids)]
+        pairs = [pair for pair in all_conflict_pairs if pair[0] in ids or pair[1] in ids]
         conflicts = bool(pairs)
         conflict_ids = list(dict.fromkeys(item for pair in pairs for item in pair))
         priority_ids = list(dict.fromkeys(conflict_ids + [c['id'] for c in selected]))
@@ -315,7 +353,7 @@ class NormativeRetriever:
             return result
         # Synchronous public query also supports callers already in an event loop.
         def generate():
-            return asyncio.run(generate_answer(result, self.env, self.model_factory))
+            return _run_sync(generate_answer(result, self.env, self.model_factory, citation_dicts=self._citation_dicts_by_id))
         try:
             asyncio.get_running_loop()
         except RuntimeError:

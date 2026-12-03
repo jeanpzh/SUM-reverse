@@ -72,6 +72,10 @@ class AdvisorPrivacyCodec:
         self._sanitize_pattern: re.Pattern[str] | None = None
         self._sanitize_pattern_ci: re.Pattern[str] | None = None
         self._sanitize_aliases: dict[str, str] | None = None
+        self._sanitize_exact: dict[str, str] | None = None
+        self._sanitize_raw_keys: list[str] | None = None
+        self._text_cache: dict[str, str] = {}
+        self._min_key_len: int = 0
 
         for idx, (t_id, name) in enumerate(sorted(teacher_names.items()), start=1):
             clean = (name or t_id).strip()
@@ -88,37 +92,54 @@ class AdvisorPrivacyCodec:
     def sanitize_text(self, text: str) -> str:
         if not text:
             return text
+        cached = self._text_cache.get(text)
+        if cached is not None:
+            return cached
         if self._sanitize_pattern is None:
             replacements = {**self._id_to_alias, **self._name_to_alias}
             if not replacements:
                 return text
             aliases = {k.casefold(): v for k, v in replacements.items()}
-            # Keep raw lowered keys alongside casefold keys so multi-char casefold codepoints
-            # (e.g. Turkish 'İ' -> 'i\u0307' or German 'ß' -> 'ss') still match under re.IGNORECASE.
-            raw_keys = sorted(replacements.keys(), key=len, reverse=True)
+            self._sanitize_raw_keys = sorted(replacements.keys(), key=len, reverse=True)
+            self._min_key_len = min(min(len(k), len(k.casefold())) for k in replacements)
             self._sanitize_aliases = aliases
+            self._sanitize_exact = {k: aliases[k.casefold()] for k in replacements}
             self._sanitize_pattern = re.compile(r'(?<![\w])' + _trie_regex(list(aliases.keys())) + r'(?![\w])')
-            self._sanitize_pattern_ci = re.compile(
-                r'(?<![\w])(?:' + '|'.join(re.escape(k) for k in raw_keys) + r')(?![\w])',
-                re.IGNORECASE,
-            )
-        assert self._sanitize_aliases is not None
+        if len(text) < self._min_key_len:
+            return text
+        assert self._sanitize_exact is not None and self._sanitize_aliases is not None
+        exact = self._sanitize_exact.get(text)
+        if exact is not None:
+            return exact
         aliases = self._sanitize_aliases
         low = text.casefold()
-        if len(low) == len(text):
-            out: list[str] = []
-            last = 0
-            for m in self._sanitize_pattern.finditer(low):
-                s, e = m.span()
-                out.append(text[last:s])
-                out.append(aliases[m.group()])
-                last = e
-            if last == 0:
-                return text
-            out.append(text[last:])
-            return ''.join(out)
-        assert self._sanitize_pattern_ci is not None
-        return self._sanitize_pattern_ci.sub(lambda m: aliases[m.group().casefold()], text)
+        low_exact = aliases.get(low)
+        if low_exact is not None:
+            result = low_exact
+        elif len(low) == len(text):
+            if not self._sanitize_pattern.search(low):
+                result = text
+            else:
+                out: list[str] = []
+                last = 0
+                for m in self._sanitize_pattern.finditer(low):
+                    s, e = m.span()
+                    out.append(text[last:s])
+                    out.append(aliases[m.group()])
+                    last = e
+                out.append(text[last:])
+                result = ''.join(out)
+        else:
+            if self._sanitize_pattern_ci is None:
+                assert self._sanitize_raw_keys is not None
+                self._sanitize_pattern_ci = re.compile(
+                    r'(?<![\w])(?:' + '|'.join(re.escape(k) for k in self._sanitize_raw_keys) + r')(?![\w])',
+                    re.IGNORECASE,
+                )
+            result = self._sanitize_pattern_ci.sub(lambda m: aliases[m.group().casefold()], text)
+        if len(self._text_cache) < 2048:
+            self._text_cache[text] = result
+        return result
 
     def rehydrate_text(self, text: str) -> str:
         if not self._alias_to_name or "DOCENTE_" not in text:

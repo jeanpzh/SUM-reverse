@@ -50,7 +50,8 @@ def normalized(text: str) -> str:
     return ''.join(c for c in unicodedata.normalize('NFKD', lowered) if not unicodedata.combining(c))
 
 
-def ambiguous_followup(question):
+@lru_cache(maxsize=512)
+def ambiguous_followup(question: str) -> bool:
     text = normalized(question)
     return bool(_FOLLOWUP_RE.search(text) and not _EXPLICIT_SUBJECT_RE.search(text))
 
@@ -62,7 +63,8 @@ def contextual_question(question, previous=None):
     return question, False
 
 
-def retrieval_question(question):
+@lru_cache(maxsize=512)
+def retrieval_question(question: str) -> str:
     text = normalized(question)
     additions = []
     if _PROF_RE.search(text):
@@ -78,7 +80,8 @@ def retrieval_question(question):
     return ' '.join([question, *additions]) if additions else question
 
 
-def facets(question):
+@lru_cache(maxsize=512)
+def facets(question: str):
     text = normalized(question)
     salary = _SALARY_RE.search(text)
     academic = _ACADEMIC_RE.search(text)
@@ -107,6 +110,12 @@ def evidence_matches(facet, excerpt):
     return bool(_EVIDENCE_PATTERNS[facet].search(normalized(excerpt)))
 
 
+@lru_cache(maxsize=512)
+def _is_special_load_doc(excerpt: str, allow_posgrado: bool) -> bool:
+    pattern = _SPECIAL_BASE_RE if allow_posgrado else _SPECIAL_FULL_RE
+    return bool(pattern.search(normalized(excerpt)))
+
+
 def focus_documents(documents, facet, question=''):
     """Require a requested subject when it has an explicit corpus vocabulary.
 
@@ -117,8 +126,8 @@ def focus_documents(documents, facet, question=''):
         return documents[:4]
     focused = [d for d in documents if evidence_matches(facet, d.page_content)]
     if facet == 'load':
-        special_re = _SPECIAL_BASE_RE if _POSGRADO_RE.search(normalized(question)) else _SPECIAL_FULL_RE
-        general = [d for d in focused if not special_re.search(normalized(d.page_content))]
+        allow_posgrado = bool(_POSGRADO_RE.search(normalized(question)))
+        general = [d for d in focused if not _is_special_load_doc(d.page_content, allow_posgrado)]
         if general:
             focused = general
     return focused[:2]
