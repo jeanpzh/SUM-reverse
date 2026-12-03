@@ -1,38 +1,21 @@
 // PA-READJUST-1 shared module (F-S5.1): pure proposal rules, DTO/response validators and the persisted record validator.
 // Contract: docs/reverse-engineering/contracts/local-api/planning-readjustment.md. A local design requirement (`local-only`),
 // not a norm and not observed SUM behavior; section caps and readjustment dates remain pending with the faculty.
+import {
+  canonicalJson as canonical,
+  compareText,
+  exactObject as object,
+  parseableMoment as moment,
+  safeInteger as integer,
+  sha256Hex as hash,
+  trimmedText as text,
+  uuidV4 as uuid,
+} from './validate.mjs'
+
 export const READJUSTMENT_REVISION = 'PA-READJUST-1'
 export const READJUSTMENT_MAX_ACCEPTED_ACTIONS = 64
 export const READJUSTMENT_MAX_SECTION_CAPACITY = 1000
 export const READJUSTMENT_KEEP_REASONS = Object.freeze(['LABORATORY_SECTION', 'ROOM_AT_CAPACITY', 'ROOM_KIND_UNKNOWN'])
-
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-
-function object(value, keys, path, optional = []) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${path}: objeto requerido`)
-  if (keys.some((key) => !Object.hasOwn(value, key)) || Object.keys(value).some((key) => !keys.includes(key) && !optional.includes(key))) throw new TypeError(`${path}: campos inválidos`)
-  return value
-}
-function text(value, path, max = 200) {
-  if (typeof value !== 'string' || !value.length || value.length > max || value.trim() !== value) throw new TypeError(`${path}: texto inválido`)
-}
-function integer(value, path, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new TypeError(`${path}: entero inválido`)
-}
-function hash(value, path) {
-  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new TypeError(`${path}: huella inválida`)
-}
-function uuid(value, path) {
-  if (typeof value !== 'string' || !uuidPattern.test(value)) throw new TypeError(`${path}: identificador inválido`)
-}
-function moment(value, path) {
-  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new TypeError(`${path}: fecha inválida`)
-}
-function canonical(value) {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
-  return JSON.stringify(value)
-}
 
 // ---------- section identity (L-READJ-3) ----------
 
@@ -61,8 +44,6 @@ export function canonicalReadjustmentBasis({ publicationId, publicationVersion, 
 }
 
 // ---------- §3 proposal rules ----------
-
-function compareText(a, b) { return a < b ? -1 : a > b ? 1 : 0 }
 
 // input = {
 //   publicationId, publicationVersion, basisFingerprint,

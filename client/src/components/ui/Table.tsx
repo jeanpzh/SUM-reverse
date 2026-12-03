@@ -27,9 +27,6 @@ export function TableHeader({ className, ...props }: ComponentProps<'thead'>) {
 export function TableBody({ className, ...props }: ComponentProps<'tbody'>) {
   return <tbody data-slot="table-body" className={cn('box-border border-solid border-border font-[inherit] tabular-nums border-0 bg-background [&_tr:last-child]:border-0', className)} {...props} />
 }
-export function TableFooter({ className, ...props }: ComponentProps<'tfoot'>) {
-  return <tfoot data-slot="table-footer" className={cn('box-border border-solid border-border font-[inherit] tabular-nums border-t bg-muted font-medium', className)} {...props} />
-}
 export function TableRow({ className, ...props }: ComponentProps<'tr'>) {
   return <tr data-slot="table-row" className={cn('box-border border-solid border-border font-[inherit] tabular-nums border-b bg-transparent transition-colors hover:bg-muted data-[state=selected]:bg-accent', className)} {...props} />
 }
@@ -38,7 +35,4 @@ export function TableHead({ className, ...props }: ComponentProps<'th'>) {
 }
 export function TableCell({ className, ...props }: ComponentProps<'td'>) {
   return <td data-slot="table-cell" className={cn('box-border border-solid border-border font-[inherit] tabular-nums border-0 border-b bg-transparent p-4 align-middle [&:has([role=checkbox])]:pr-0', className)} {...props} />
-}
-export function TableCaption({ className, ...props }: ComponentProps<'caption'>) {
-  return <caption data-slot="table-caption" className={cn('box-border border-solid border-border font-[inherit] tabular-nums mt-4 border-0 bg-transparent text-sm text-muted-foreground', className)} {...props} />
 }

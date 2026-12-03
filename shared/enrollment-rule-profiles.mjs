@@ -3,6 +3,8 @@
 // A norm states a requirement within its scope; it does not show that SUM enforces it during prematrícula. Applying it to the
 // synthetic 2027-I scope, enabling the exceptions and the retake mode are local decisions (`local-only`) and FISI-pending
 // questions (Q-02, Q-16, PROP-13.2). Nothing here is an official SUM or FISI value.
+import { compareText, deepFreeze, exactObject as object, safeInteger as integer, trimmedText } from './validate.mjs'
+
 export const ENROLLMENT_RULES_REVISION = 'ENR-RULES-1'
 export const CREDIT_EXCEPTION_KINDS = Object.freeze(['remaining-for-completion', 'return-after-suspension', 'plan-change-no-offer'])
 export const RETAKE_INCLUSION_MODES = Object.freeze(['mandatory-inclusion', 'seat-priority'])
@@ -24,11 +26,6 @@ const sourceClasses = ['normative', 'observed', 'testimony', 'inferred', null]
 const sourceStatuses = ['documented', 'reported', 'unverified', 'local-only']
 const applicabilities = ['applicable', 'not-applicable', 'unknown']
 
-function deepFreeze(value) {
-  if (value && typeof value === 'object') Object.values(value).forEach(deepFreeze)
-  return Object.freeze(value)
-}
-
 const PROFILES = deepFreeze([{
   revision: ENROLLMENT_RULES_REVISION,
   profileId: 'E2-SYN-SIS-2027-I-1',
@@ -48,15 +45,7 @@ const PROFILES = deepFreeze([{
   ],
 }])
 
-function object(value, keys, path) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== [...keys].sort().join(',')) throw new TypeError(`${path}: campos inválidos`)
-}
-function text(value, path, max = 1000) {
-  if (typeof value !== 'string' || !value.length || value.length > max || value.trim() !== value) throw new TypeError(`${path}: texto inválido`)
-}
-function integer(value, path, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new TypeError(`${path}: entero inválido`)
-}
+const text = (value, path, max = 1000) => trimmedText(value, path, max)
 function sourceIds(ids, known, path) {
   if (!Array.isArray(ids) || ids.length < 1 || ids.length > 16 || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) throw new TypeError(`${path}: fuentes inválidas`)
 }
@@ -139,7 +128,7 @@ export function evaluateRetakeInclusion({ profile, failedCourses, offeredCourseI
   const offered = new Set(offeredCourseIds)
   const selected = new Set(selectedCourseIds)
   const issues = []
-  for (const course of [...failedCourses].sort((a, b) => (a.courseId < b.courseId ? -1 : a.courseId > b.courseId ? 1 : 0))) {
+  for (const course of [...failedCourses].sort((a, b) => compareText(a.courseId, b.courseId))) {
     if (course.attempts >= 3) issues.push(issue('insufficient', 'REPETITION_RULE_NOT_EVALUATED', [course.courseId]))
     else if (profile.retakeInclusion.mode === 'mandatory-inclusion' && course.eligible && offered.has(course.courseId) && !selected.has(course.courseId)) {
       issues.push(issue('unmet', 'RETAKE_REQUIRED', [course.courseId]))

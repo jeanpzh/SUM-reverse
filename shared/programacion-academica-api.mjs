@@ -1,4 +1,11 @@
 import { PLANNING_LIMITS, isPlanningPeriod, validatePlanningPolicy } from './academic-planning-policy.mjs'
+import {
+  UUID4_PATTERN,
+  SHA256_PATTERN,
+  exactObject as object,
+  safeInteger as number,
+  validateDayInterval as interval,
+} from './validate.mjs'
 /** PA-DEMO-1: independent local synthetic planning wire contract. */
 export const ACADEMIC_REVISION = 'PA-DEMO-1'
 export const ACADEMIC_ROUTE = '/local/programacion-academica'
@@ -6,7 +13,7 @@ export const ACADEMIC_API = '/api/local/programacion-academica/v1'
 const demandSources = ['existing-regular-v1', 'independent-120-v1']
 const draftStates = ['draft', 'ready-for-review', 'in-review', 'ready-for-approval', 'approved', 'published']
 function draftId(value) {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)) throw new TypeError('Identificador de propuesta guardada inválido')
+  if (typeof value !== 'string' || !UUID4_PATTERN.test(value)) throw new TypeError('Identificador de propuesta guardada inválido')
 }
 function draftTitle(value) {
   string(value, 'title')
@@ -70,7 +77,7 @@ export function validateAcademicSavedDraft(value) {
     object(value.approval, ['sourceVersion', 'approvedVersion', 'approvedAt', 'fingerprint'], 'approval')
     number(value.approval.sourceVersion, 'sourceVersion', 1); number(value.approval.approvedVersion, 'approvedVersion', 2)
     if (value.approval.approvedVersion !== value.approval.sourceVersion + 1 || value.version !== value.approval.approvedVersion + (value.state === 'published' ? 1 : 0)
-      || typeof value.approval.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(value.approval.fingerprint)) throw new TypeError('Versión de aprobación inválida')
+      || typeof value.approval.fingerprint !== 'string' || !SHA256_PATTERN.test(value.approval.fingerprint)) throw new TypeError('Versión de aprobación inválida')
     releaseDate(value.approval.approvedAt)
     validateAcademicTeacherReview(value.review, value.approval.sourceVersion)
   }
@@ -207,28 +214,14 @@ export function validateAcademicTeacherReview(value, version = Number.MAX_SAFE_I
   if (!value.history.length) throw new TypeError('Historial requerido')
 }
 const states = ['complete', 'impossible', 'search-limit', 'invalid-input']
-function object(value, keys, path, optional = []) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${path}: objeto requerido`)
-  if (keys.some((key) => !Object.hasOwn(value, key)) || Object.keys(value).some((key) => !keys.includes(key) && !optional.includes(key))) throw new TypeError(`${path}: campos inválidos`)
-  return value
-}
 function string(value, path) {
   if (typeof value !== 'string' || !value.length || value.length > 2048) throw new TypeError(`${path}: texto inválido`)
-}
-function number(value, path, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new TypeError(`${path}: entero inválido`)
 }
 function array(value, path, max = PLANNING_LIMITS.sessions) {
   if (!Array.isArray(value) || value.length > max || Array.from(value).some((item) => item === undefined)) throw new TypeError(`${path}: lista inválida`)
   return value
 }
 function strings(value, path) { array(value, path).forEach((item) => string(item, path)) }
-function interval(value) {
-  object(value, ['day', 'startMinute', 'endMinute'], 'interval')
-  number(value.day, 'day', 1, 7)
-  number(value.startMinute, 'startMinute', 0, 1439)
-  number(value.endMinute, 'endMinute', value.startMinute + 1, 1440)
-}
 export function validateAcademicDemandRequest(value) {
   object(value, ['revision', 'sourceId', 'targetPeriod', 'courses'], 'demandRequest')
   string(value.revision, 'revision')

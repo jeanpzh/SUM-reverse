@@ -4,6 +4,7 @@ import {
   validateSessionId,
   validateSessionRequest,
 } from './matricula-regular.mjs'
+import { canonicalInstant, exactShape as exact, fail, plainObject as record } from './validate.mjs'
 
 export const dashboardKeys = Object.freeze([
   'perfil',
@@ -26,30 +27,6 @@ const actorIds = Object.freeze(['SYN-SIS-A', 'SYN-SIS-B', 'SYN-SOFT-A', 'SYN-SOF
 export const scenarioIds = Object.freeze([
   'regular', 'repitencia', 'tutoria', 'prerrequisito', 'cruce', 'cupo', 'deuda', 'gap-horario', 'prioridad',
 ])
-const objectPrototype = Object.prototype
-
-function fail(path, expected) {
-  throw new TypeError(`${path}: se esperaba ${expected}`)
-}
-
-function record(value, path) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) fail(path, 'objeto')
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype !== objectPrototype && prototype !== null) fail(path, 'objeto plano')
-  return value
-}
-
-function exact(value, shape, path) {
-  const item = record(value, path)
-  for (const [key, validate] of Object.entries(shape)) {
-    if (!Object.hasOwn(item, key)) fail(`${path}.${key}`, 'campo presente')
-    validate(item[key], `${path}.${key}`)
-  }
-  for (const key of Object.keys(item)) {
-    if (!Object.hasOwn(shape, key)) fail(`${path}.${key}`, 'clave permitida')
-  }
-  return item
-}
 
 function string(value, path) {
   if (typeof value !== 'string') fail(path, 'string')
@@ -58,16 +35,6 @@ function string(value, path) {
 function nonEmpty(value, path) {
   string(value, path)
   if (value.length === 0) fail(path, 'string no vacío')
-}
-
-function canonicalInstant(value, path) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
-    fail(path, 'instante UTC YYYY-MM-DDTHH:mm:ss.sssZ')
-  }
-  const parsed = new Date(value)
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString() !== value) {
-    fail(path, 'instante UTC canónico')
-  }
 }
 
 function validateActorChoice(value, path) {

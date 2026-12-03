@@ -15,6 +15,7 @@ import { estimateAcademicDemand } from './demand-estimator.js'
 import { prepareGeneratorInput } from './generator-input.js'
 import { buildLocalDeterministicAdvisor, analyzeProposalAdvisor, trySolveWithPythonEngine } from './planning-engine.client.js'
 import { THESIS_COURSE_IDS } from '../../../shared/academic-planning-policy.mjs'
+import { canonicalJson as canonicalize } from '../../../shared/validate.mjs'
 
 type RetainedProposal = {
   request: AcademicRequest
@@ -30,9 +31,6 @@ export type TrustedDraftRetention = Pick<RetainedProposal, 'request' | 'input' |
 
 const retentionMs = 15 * 60 * 1000
 const proposalLimit = 20
-const canonicalize = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonicalize).join(',')}]`
-  : value && typeof value === 'object' ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalize((value as Record<string, unknown>)[key])}`).join(',')}}`
-    : JSON.stringify(value) ?? 'undefined'
 
 @Injectable()
 export class DemoProposalService {
