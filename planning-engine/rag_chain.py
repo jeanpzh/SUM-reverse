@@ -5,7 +5,6 @@ import math
 import re
 
 from langchain_core.documents import Document
-from langchain_core.retrievers import BaseRetriever
 from langchain_core.vectorstores import InMemoryVectorStore
 from pydantic import BaseModel, ConfigDict, Field
 from rank_bm25 import BM25Plus
@@ -118,32 +117,6 @@ def hybrid_search_documents(
     order = {d.metadata['id']: i for i, d in enumerate(documents)}
     ranked = [canonical[key] for key in sorted(ranks, key=lambda key: (-ranks[key], order[key]))]
     return ranked, degraded, semantic_used, failure_reason
-
-
-class HybridRetriever(BaseRetriever):
-    documents: list[Document]
-    tokenize: object
-    repository: object = None
-    callable_embedder: object = None
-    degraded: bool = False
-    semantic_used: bool = False
-    failure_reason: str | None = None
-    repository_failure_reason: str = 'not_configured'
-    cached_bm25: object = None
-    cached_token_sets: dict[str, frozenset[str]] | None = None
-
-    def _get_relevant_documents(self, query, *, run_manager):
-        ranked, self.degraded, self.semantic_used, self.failure_reason = hybrid_search_documents(
-            self.documents,
-            query,
-            self.tokenize,
-            repository=self.repository,
-            callable_embedder=self.callable_embedder,
-            repository_failure_reason=self.repository_failure_reason,
-            cached_bm25=self.cached_bm25,
-            cached_token_sets=self.cached_token_sets,
-        )
-        return ranked
 
 
 class CitedAnswer(BaseModel):

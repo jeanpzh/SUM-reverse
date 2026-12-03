@@ -16,7 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from langchain_core.documents import Document
 from rank_bm25 import BM25Plus
-from rag_chain import HybridRetriever, generate_answer, hybrid_search_documents
+from rag_chain import generate_answer, hybrid_search_documents
 from normative_relevance import contextual_question, retrieval_question, facets, focus_documents, ambiguous_followup
 from normative_answer import documentary_answer, query_next_step
 

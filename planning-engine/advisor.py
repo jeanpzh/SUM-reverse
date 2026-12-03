@@ -22,7 +22,6 @@ MAX_WEEKLY_MINUTES = 2400
 
 
 _REHYDRATE_RE = re.compile(r'DOCENTE_\d{3,}')
-_WORD_SPAN_RE = re.compile(r'\w+')
 
 
 def _trie_regex(words: list[str]) -> str:
@@ -65,7 +64,6 @@ class AdvisorPrivacyCodec:
     """Symmetric pseudonymizer so teacher personal names never leave the machine."""
 
     def __init__(self, teacher_names: dict[str, str]) -> None:
-        self._id_to_name: dict[str, str] = {}
         self._id_to_alias: dict[str, str] = {}
         self._alias_to_name: dict[str, str] = {}
         self._name_to_alias: dict[str, str] = {}
@@ -80,14 +78,10 @@ class AdvisorPrivacyCodec:
         for idx, (t_id, name) in enumerate(sorted(teacher_names.items()), start=1):
             clean = (name or t_id).strip()
             alias = f"DOCENTE_{idx:03d}"
-            self._id_to_name[t_id] = clean
             self._id_to_alias[t_id] = alias
             self._alias_to_name[alias] = clean
             if clean:
                 self._name_to_alias[clean] = alias
-
-    def alias_for_id(self, teacher_id: str) -> str:
-        return self._id_to_alias.get(teacher_id, "DOCENTE_000")
 
     def sanitize_text(self, text: str) -> str:
         if not text:
@@ -332,7 +326,6 @@ def build_deterministic_analysis(
     # 3. Missing qualified teachers or laboratory rooms in workspace that exist in reference catalog
     workspace_teacher_ids = {t.id for t in req.teachers}
     missing_teacher_ids: list[str] = []
-    missing_teacher_names: list[str] = []
     unqualified_sessions = 0
 
     ref_teachers_by_course: dict[str, list] = defaultdict(list)
@@ -350,7 +343,6 @@ def build_deterministic_analysis(
                 if rt.id not in missing_teacher_set:
                     missing_teacher_set.add(rt.id)
                     missing_teacher_ids.append(rt.id)
-                    missing_teacher_names.append(rt.name)
 
     workspace_room_ids = {r.id for r in req.rooms}
     has_room_diag = any(
@@ -465,57 +457,35 @@ def _apply_validated_llm_output(
     recommendations: list[AdvisorRecommendation],
     codec: AdvisorPrivacyCodec,
 ) -> tuple[AdvisorSource, str, list[AdvisorRecommendation]]:
-    if not isinstance(parsed.get("summary"), str) or not parsed["summary"].strip() or len(parsed["summary"]) > 2048:
-        return (
-            AdvisorSource(
-                mode="deterministic-fallback",
-                providerLabel=None,
-                fallbackReason="invalid_llm_output",
-            ),
-            summary,
-            recommendations,
-        )
-    allowed_ids = {r.id for r in recommendations}
+    invalid = (AdvisorSource(mode="deterministic-fallback", providerLabel=None, fallbackReason="invalid_llm_output"), summary, recommendations)
+    raw_summary = parsed.get("summary")
     prioritized_ids = parsed.get("prioritizedIds")
-    if not isinstance(prioritized_ids, list) or any(
-        not isinstance(x, str) or x not in allowed_ids for x in prioritized_ids
+    allowed_ids = {r.id for r in recommendations}
+    if (
+        not isinstance(raw_summary, str)
+        or not raw_summary.strip()
+        or len(raw_summary) > 2048
+        or not isinstance(prioritized_ids, list)
+        or any(not isinstance(x, str) or x not in allowed_ids for x in prioritized_ids)
     ):
-        return (
-            AdvisorSource(
-                mode="deterministic-fallback",
-                providerLabel=None,
-                fallbackReason="invalid_llm_output",
-            ),
-            summary,
-            recommendations,
-        )
+        return invalid
 
     rationales = parsed.get("rationalesById") or {}
-    rec_map = {r.id: r.model_copy(deep=True) for r in recommendations}
+    rec_map = {r.id: r for r in recommendations}
     ordered_recs: list[AdvisorRecommendation] = []
     seen: set[str] = set()
     for r_id in prioritized_ids:
-        if r_id in rec_map and r_id not in seen:
+        if r_id not in seen:
             seen.add(r_id)
             item = rec_map[r_id]
-            if item.patch.kind != "increase_teacher_load" and isinstance(rationales, dict) and isinstance(
-                rationales.get(r_id), str
-            ):
-                item.rationale = codec.rehydrate_text(rationales[r_id].strip())
+            if item.patch.kind != "increase_teacher_load" and isinstance(rationales, dict) and isinstance(rationales.get(r_id), str):
+                item = item.model_copy(update={"rationale": codec.rehydrate_text(rationales[r_id].strip())})
             ordered_recs.append(item)
     for r in recommendations:
         if r.id not in seen:
-            ordered_recs.append(rec_map[r.id])
+            ordered_recs.append(r)
 
-    rehydrated_summary = codec.rehydrate_text(parsed["summary"].strip())
-    return (
-        AdvisorSource(
-            mode="llm-assisted",
-            providerLabel=provider_label,
-        ),
-        rehydrated_summary,
-        ordered_recs,
-    )
+    return AdvisorSource(mode="llm-assisted", providerLabel=provider_label), codec.rehydrate_text(raw_summary.strip()), ordered_recs
 
 
 async def analyze_proposal_with_advisor(req: AdvisorAnalyzeRequest, env=None, transport=None, model_factory=None) -> AcademicAdvisorResponse:

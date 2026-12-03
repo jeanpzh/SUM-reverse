@@ -51,7 +51,7 @@ test('property(safeMarkdown): normativeMarkdownUrl always neutralizes arbitrary 
         fc.constantFrom('javascript:alert(1)', 'data:text/html,<h1>x</h1>', '//evil.example/a', 'mailto:a@b.c'),
       ),
       (url) => {
-        assert.equal(normativeMarkdownUrl(url), '')
+        assert.equal((normativeMarkdownUrl as (u: string) => string)(url), '')
       },
     ),
     { numRuns: 100 },

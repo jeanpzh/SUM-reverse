@@ -19,35 +19,20 @@
   background: var(--planning-canvas);
 }
 
-.normative-advice__status-badge {
-  align-self: flex-start;
-  font-size: var(--planning-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 .normative-advice__conclusion-title {
   margin: 0;
-  font-size: var(--planning-text-sm);
   font-weight: 500;
   line-height: 1.45;
-  color: var(--planning-text);
 }
 
 /* 2. Cuerpo / Markdown (14px / 400, line-height 1.6) */
-.normative-advice__body {
-  font-size: var(--planning-text-sm);
-  font-weight: 400;
+.normative-advice__body,
+.normative-advice__body p {
   line-height: 1.6;
-  color: var(--planning-text);
 }
 
 .normative-advice__body p {
   margin: 0 0 10px 0;
-  font-size: var(--planning-text-sm);
-  font-weight: 400;
-  line-height: 1.6;
 }
 
 .normative-advice__body p:last-child {
@@ -59,7 +44,6 @@
   font-size: var(--planning-text-sm);
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--planning-text);
 }
 
 .normative-advice__body ul,
@@ -70,12 +54,6 @@
   gap: 8px;
 }
 
-.normative-advice__body li {
-  font-size: var(--planning-text-sm);
-  line-height: 1.55;
-  color: var(--planning-text);
-}
-
 .normative-advice__body blockquote {
   margin: 8px 0 12px 0;
   padding: 8px 12px;
@@ -83,46 +61,20 @@
   background: var(--planning-canvas);
   border-radius: 0 6px 6px 0;
   color: var(--planning-muted);
-  font-size: var(--planning-text-sm);
   font-style: italic;
   line-height: 1.5;
 }
 
 .normative-advice__body strong {
   font-weight: 600;
-  color: var(--planning-text);
 }
 
-/* 3. Secciones secundarias & Subtítulos (13px / 600) */
-.normative-advice__section {
-  display: grid;
-  gap: 6px;
-}
-
-.normative-advice__subtitle {
-  margin: 0;
-  font-size: var(--planning-text-sm);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--planning-text);
-}
-
-/* Listas de limitaciones (14px / 400) */
+/* Listas de limitaciones */
 .normative-advice__list {
   margin: 0;
   padding-left: 20px;
   display: grid;
   gap: 6px;
-  font-size: var(--planning-text-sm);
-  font-weight: 400;
-  line-height: 1.55;
-  color: var(--planning-text);
-}
-
-.normative-advice__list li {
-  font-size: var(--planning-text-sm);
-  font-weight: 400;
-  line-height: 1.55;
 }
 
 /* Citas y fuentes */

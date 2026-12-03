@@ -1,5 +1,4 @@
 import { PlanningFetchLoading } from '../components/PlanningFetchLoading'
-import { useRef } from 'react'
 import type { NormativeChat } from './useNormativeChat'
 import { Send, Square, ArrowRight, SlidersHorizontal } from 'lucide-react'
 import type { AcademicNormativeRequest } from '../../../shared/programacion-academica-api.mjs'
@@ -45,7 +44,6 @@ export function PlanningNormativeChat({ academicPeriod, chat }: { academicPeriod
   const { question, setQuestion, turns, loading, asOf, teacherType, teacherId, cancel, submit } = chat
   const profile = teacherId ? prototypeProfileFor(teacherId) : null
   const regimeLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const selectSuggestion = (item: ExampleQuestion) => {
     // A selected teacher profile fixes the regime; suggestions must not silently replace it.
@@ -153,7 +151,9 @@ export function PlanningNormativeChat({ academicPeriod, chat }: { academicPeriod
                   </div>
                 </div>
               )}
-              {turns.map((turn) => (
+              {turns.map((turn) => {
+                const mentionedRegime = turn.answer ? regimeNamedIn(turn.question) : null
+                return (
                 <MessageScrollerItem key={turn.id} messageId={turn.id} scrollAnchor>
                   <Message align="end">
                     <MessageContent>
@@ -168,20 +168,20 @@ export function PlanningNormativeChat({ academicPeriod, chat }: { academicPeriod
                     <MessageContent>
                       {turn.answer ? (
                         <div className="grid gap-2">
-                          {regimeNamedIn(turn.question) && regimeNamedIn(turn.question) !== turn.answer.context.teacherType && (
+                          {mentionedRegime && mentionedRegime !== turn.answer.context.teacherType && (
                             <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
                               <span className="text-muted-foreground">
                                 {turn.answer.context.teacherType === 'unknown'
-                                  ? `La pregunta menciona el régimen ${regimeNamedIn(turn.question)}, pero el filtro está en Todos los regímenes.`
-                                  : `La pregunta menciona el régimen ${regimeNamedIn(turn.question)}, pero esta consulta usó el régimen ${turn.answer.context.teacherType}.`}
+                                  ? `La pregunta menciona el régimen ${mentionedRegime}, pero el filtro está en Todos los regímenes.`
+                                  : `La pregunta menciona el régimen ${mentionedRegime}, pero esta consulta usó el régimen ${turn.answer.context.teacherType}.`}
                               </span>
                               <Button
                                 variant="outline"
                                 size="sm"
                                 disabled={loading}
-                                onClick={() => void submit(turn.question, regimeNamedIn(turn.question) ?? undefined)}
+                                onClick={() => void submit(turn.question, mentionedRegime)}
                               >
-                                {`Consultar como docente ${regimeNamedIn(turn.question)}`}
+                                {`Consultar como docente ${mentionedRegime}`}
                               </Button>
                             </div>
                           )}
@@ -207,7 +207,8 @@ export function PlanningNormativeChat({ academicPeriod, chat }: { academicPeriod
                     </MessageContent>
                   </Message>
                 </MessageScrollerItem>
-              ))}
+                )
+              })}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           {turns.length > 0 && (
@@ -232,7 +233,6 @@ export function PlanningNormativeChat({ academicPeriod, chat }: { academicPeriod
           </Label>
           <InputGroup>
             <InputGroupTextarea
-              ref={textareaRef}
               id="planning-chat-question"
               maxLength={1000}
               rows={2}
