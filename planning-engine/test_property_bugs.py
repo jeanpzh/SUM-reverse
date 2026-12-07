@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import tempfile
 from pathlib import Path
 
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 
 from advisor import AdvisorPrivacyCodec, MAX_WEEKLY_MINUTES, build_deterministic_analysis
 from bedrock_credentials import BedrockCredentialError, resolve_bedrock_bearer
@@ -71,7 +72,10 @@ def test_prop_1fb2e7e_direct_bearer_takes_precedence_and_env_unchanged(direct, f
         Path(fpath).unlink(missing_ok=True)
 
 
-@given(bad_tok=st.text(min_size=1, max_size=40).filter(lambda s: any(c in s for c in " !@#$%^&*()[]{}\"'<>?\\|;:")))
+@given(bad_tok=st.text(min_size=1, max_size=40).filter(
+    lambda s: any(c in s.strip() for c in " !@#$%^&*()[]{}\"'<>?\\|;:")
+))
+@example(bad_tok="a b")
 @settings(max_examples=60)
 def test_prop_1fb2e7e_invalid_bearer_rejected_without_leaking_secret(bad_tok):
     try:
@@ -80,6 +84,12 @@ def test_prop_1fb2e7e_invalid_bearer_rejected_without_leaking_secret(bad_tok):
     except BedrockCredentialError as err:
         if len(bad_tok.strip()) >= 4:
             assert bad_tok.strip() not in str(err)
+
+
+@given(bad_tok=st.just("0 "))
+@example(bad_tok="0 ")
+def test_prop_1fb2e7e_bearer_strips_surrounding_whitespace(bad_tok):
+    assert resolve_bedrock_bearer({"AWS_BEARER_TOKEN_BEDROCK": bad_tok}) == "0"
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +217,7 @@ def test_prop_inv16_precheck_never_drops_room_feasible_section_for_infeasible(ro
         min_size=1, max_size=8, unique_by=str.casefold,
     )
 )
+@example(names=["DOCE"])
 @settings(max_examples=60)
 def test_prop_advisor_privacy_codec_removes_names_and_is_idempotent(names):
     teacher_map = {f"T_{i:02d}": nm for i, nm in enumerate(names)}
@@ -215,7 +226,7 @@ def test_prop_advisor_privacy_codec_removes_names_and_is_idempotent(names):
     sanitized = codec.sanitize_text(text)
     for tid, nm in teacher_map.items():
         assert tid.casefold() not in sanitized.casefold()
-        assert nm.casefold() not in sanitized.casefold()
+        assert re.search(rf"(?<!\w){re.escape(nm)}(?!\w)", sanitized, re.IGNORECASE) is None
     # Idempotence: sanitizing already-sanitized text produces identical output
     assert codec.sanitize_text(sanitized) == sanitized
     # Rehydration restores every name

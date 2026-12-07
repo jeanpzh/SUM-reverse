@@ -30,6 +30,10 @@ export function validateAcademicWorkspace(value) {
   object(value, ['schoolId', 'academicPeriod', 'request', 'demandSourceId', 'demandBaseRequest'], 'workspace')
   if (value.schoolId !== 'SISTEMAS' || !isPlanningPeriod(value.academicPeriod) || !demandSources.includes(value.demandSourceId)) throw new TypeError('Ámbito local de propuesta no admitido')
   validateAcademicRequest(value.request)
+  if (Object.hasOwn(value.request, 'preserveExistingAssignments') || Object.hasOwn(value.request, 'existingAssignments')
+    || Object.hasOwn(value.request, 'priorityPreserveTeacherIds')) {
+    throw new TypeError('La configuración del borrador no admite pistas transitorias de preservación')
+  }
   if (value.request.planningPolicy && value.request.planningPolicy.period !== value.academicPeriod) throw new TypeError('El periodo de política no corresponde al borrador')
   if (!value.request.resources) throw new TypeError('Guardar requiere configuración explícita de docentes y ambientes')
   if (value.demandBaseRequest !== null) {
@@ -287,21 +291,124 @@ function sectionCapacities(row) {
     ordinals.add(entry.ordinal)
   })
 }
+/** Half-open interval subtraction [startMinute, endMinute) per day, merged and sorted. */
+export function subtractAcademicIntervals(availability, blockedIntervals) {
+  let segments = availability.map((item) => ({
+    day: item.day,
+    startMinute: item.startMinute,
+    endMinute: item.endMinute,
+  }))
+  for (const blocked of blockedIntervals) {
+    const next = []
+    for (const seg of segments) {
+      if (seg.day !== blocked.day || seg.endMinute <= blocked.startMinute || seg.startMinute >= blocked.endMinute) {
+        next.push(seg)
+        continue
+      }
+      if (seg.startMinute < blocked.startMinute) {
+        next.push({ day: seg.day, startMinute: seg.startMinute, endMinute: blocked.startMinute })
+      }
+      if (seg.endMinute > blocked.endMinute) {
+        next.push({ day: seg.day, startMinute: blocked.endMinute, endMinute: seg.endMinute })
+      }
+    }
+    segments = next
+  }
+  segments.sort((a, b) => a.day - b.day || a.startMinute - b.startMinute || a.endMinute - b.endMinute)
+  const merged = []
+  for (const seg of segments) {
+    if (seg.startMinute >= seg.endMinute) continue
+    const prev = merged.at(-1)
+    if (prev && prev.day === seg.day && seg.startMinute <= prev.endMinute) {
+      if (seg.endMinute > prev.endMinute) prev.endMinute = seg.endMinute
+    } else {
+      merged.push({ ...seg })
+    }
+  }
+  return merged
+}
+
+export function mergeCourseWindowConstraint(previous, patch) {
+  const next = {}
+  const allowedDays = patch.allowedDays !== undefined ? [...new Set(patch.allowedDays)].sort((a, b) => a - b) : previous?.allowedDays
+  if (allowedDays !== undefined) next.allowedDays = [...allowedDays]
+
+  let minStart = patch.minStartMinute !== undefined ? patch.minStartMinute : previous?.minStartMinute
+  let maxEnd = patch.maxEndMinute !== undefined ? patch.maxEndMinute : previous?.maxEndMinute
+  if (minStart !== undefined && maxEnd !== undefined && minStart >= maxEnd) {
+    if (patch.minStartMinute !== undefined && patch.maxEndMinute === undefined) maxEnd = undefined
+    else if (patch.maxEndMinute !== undefined && patch.minStartMinute === undefined) minStart = undefined
+  }
+  if (minStart !== undefined) next.minStartMinute = minStart
+  if (maxEnd !== undefined) next.maxEndMinute = maxEnd
+  return next
+}
+
+export function validateCourseWindowConstraint(value, path = 'windowConstraint') {
+  object(value, [], path, ['allowedDays', 'minStartMinute', 'maxEndMinute'])
+  let hasField = false
+  if (Object.hasOwn(value, 'allowedDays')) {
+    hasField = true
+    const days = array(value.allowedDays, `${path}.allowedDays`, 7)
+    if (!days.length) throw new TypeError(`${path}.allowedDays: requiere al menos un día`)
+    const seenDays = new Set()
+    days.forEach((day) => {
+      number(day, `${path}.allowedDays`, 1, 7)
+      if (seenDays.has(day)) throw new TypeError(`${path}.allowedDays: día repetido`)
+      seenDays.add(day)
+    })
+  }
+  if (Object.hasOwn(value, 'minStartMinute')) {
+    hasField = true
+    number(value.minStartMinute, `${path}.minStartMinute`, 0, 1439)
+  }
+  if (Object.hasOwn(value, 'maxEndMinute')) {
+    hasField = true
+    number(value.maxEndMinute, `${path}.maxEndMinute`, 1, 1440)
+  }
+  if (!hasField) throw new TypeError(`${path}: requiere al menos una restricción de día u horario`)
+  if (Object.hasOwn(value, 'minStartMinute') && Object.hasOwn(value, 'maxEndMinute') && value.minStartMinute >= value.maxEndMinute) {
+    throw new TypeError(`${path}: minStartMinute debe ser menor que maxEndMinute`)
+  }
+}
+
 export function validateAcademicRequest(value) {
-  object(value, ['revision', 'demands'], 'request', ['resources', 'allocationPolicy', 'planningPolicy'])
+  object(value, ['revision', 'demands'], 'request', ['resources', 'allocationPolicy', 'planningPolicy', 'existingAssignments', 'preserveExistingAssignments', 'priorityPreserveTeacherIds'])
   if (Object.hasOwn(value, 'planningPolicy')) validatePlanningPolicy(value.planningPolicy)
   if (Object.hasOwn(value, 'allocationPolicy') && !['preferences', 'balanced', 'first-feasible'].includes(value.allocationPolicy)) throw new TypeError('Política docente inválida')
   if (Object.hasOwn(value, 'resources')) validateAcademicResources(value.resources)
+  if (Object.hasOwn(value, 'preserveExistingAssignments') && typeof value.preserveExistingAssignments !== 'boolean') {
+    throw new TypeError('preserveExistingAssignments debe ser booleano')
+  }
+  if (Object.hasOwn(value, 'priorityPreserveTeacherIds')) {
+    const ids = array(value.priorityPreserveTeacherIds, 'priorityPreserveTeacherIds', PLANNING_LIMITS.teachers)
+    ids.forEach(resourceId)
+    if (new Set(ids).size !== ids.length) throw new TypeError('priorityPreserveTeacherIds repetido')
+  }
+  if (Object.hasOwn(value, 'existingAssignments')) {
+    const seenSessions = new Set()
+    array(value.existingAssignments, 'existingAssignments', PLANNING_LIMITS.sessions).forEach((entry) => {
+      object(entry, ['sessionId', 'sectionId', 'teacherId', 'roomId', 'day', 'startMinute', 'endMinute'], 'existingAssignment')
+      resourceId(entry.sessionId)
+      resourceId(entry.sectionId)
+      resourceId(entry.teacherId)
+      resourceId(entry.roomId)
+      interval({ day: entry.day, startMinute: entry.startMinute, endMinute: entry.endMinute })
+      if (seenSessions.has(entry.sessionId)) throw new TypeError('existingAssignments: sessionId repetido')
+      seenSessions.add(entry.sessionId)
+    })
+  }
   string(value.revision, 'revision')
   const seen = new Set()
   array(value.demands, 'demands', PLANNING_LIMITS.courses).forEach((row) => {
-    object(row, ['courseId', 'estimatedDemand'], 'demand', ['targetCapacity', 'patternId', 'deliveryMode', 'sectionCapacities'])
+    object(row, ['courseId', 'estimatedDemand'], 'demand', ['targetCapacity', 'patternId', 'deliveryMode', 'sectionCapacities', 'windowConstraint'])
     if (Object.hasOwn(row, 'deliveryMode') && !['continuous', 'split'].includes(row.deliveryMode)) throw new TypeError('Modalidad de sección inválida')
     string(row.courseId, 'courseId')
     number(row.estimatedDemand, 'estimatedDemand')
     if (Object.hasOwn(row, 'targetCapacity')) number(row.targetCapacity, 'targetCapacity', 1)
     if (Object.hasOwn(row, 'patternId')) string(row.patternId, 'patternId')
     if (Object.hasOwn(row, 'sectionCapacities')) sectionCapacities(row)
+    if (Object.hasOwn(row, 'windowConstraint')) validateCourseWindowConstraint(row.windowConstraint, 'demand.windowConstraint')
     if (seen.has(row.courseId)) throw new TypeError('courseId: repetido')
     seen.add(row.courseId)
   })
@@ -572,6 +679,34 @@ export function validateAcademicAdvisorPatch(value) {
     if (!value.teacherIds.length && !value.roomIds.length) throw new TypeError('incorporate_reference_resource requiere al menos un recurso')
     return
   }
+  if (value.kind === 'restrict_teacher_availability') {
+    object(value, ['kind', 'teacherId', 'blockedIntervals'], 'patch')
+    resourceId(value.teacherId)
+    const blocked = array(value.blockedIntervals, 'blockedIntervals', 32)
+    if (!blocked.length) throw new TypeError('blockedIntervals: al menos un intervalo requerido')
+    blocked.forEach(interval)
+    return
+  }
+  if (value.kind === 'restrict_course_window') {
+    object(value, ['kind', 'courseIds'], 'patch', ['allowedDays', 'minStartMinute', 'maxEndMinute'])
+    const courseIds = array(value.courseIds, 'courseIds', PLANNING_LIMITS.courses)
+    if (!courseIds.length) throw new TypeError('courseIds vacío')
+    courseIds.forEach(resourceId)
+    if (new Set(courseIds).size !== courseIds.length) throw new TypeError('courseIds repetido')
+    const windowPayload = {}
+    if (Object.hasOwn(value, 'allowedDays')) windowPayload.allowedDays = value.allowedDays
+    if (Object.hasOwn(value, 'minStartMinute')) windowPayload.minStartMinute = value.minStartMinute
+    if (Object.hasOwn(value, 'maxEndMinute')) windowPayload.maxEndMinute = value.maxEndMinute
+    validateCourseWindowConstraint(windowPayload, 'patch')
+    return
+  }
+  if (value.kind === 'preserve_existing_assignments') {
+    object(value, ['kind'], 'patch', ['preserveManualOnly'])
+    if (Object.hasOwn(value, 'preserveManualOnly') && typeof value.preserveManualOnly !== 'boolean') {
+      throw new TypeError('preserveManualOnly debe ser booleano')
+    }
+    return
+  }
   throw new TypeError('kind de recomendación desconocido')
 }
 
@@ -594,18 +729,10 @@ export function validateAcademicAdvisorResponse(value) {
     string(step.outputSummary, 'outputSummary')
   })
   if (value.verifiedImpact !== undefined) {
-    const impact = value.verifiedImpact
-    const counters = ['currentScheduledSessions', 'projectedScheduledSessions', 'requiredSessions', 'currentCompleteSections', 'projectedCompleteSections', 'totalSections']
-    object(impact, [...counters, 'recommendationIds', 'solverStatus'], 'verifiedImpact')
-    counters.forEach((key) => number(impact[key], key, 0))
-    strings(impact.recommendationIds, 'recommendationIds')
-    if (new Set(impact.recommendationIds).size !== impact.recommendationIds.length
-      || impact.recommendationIds.some((id) => !value.recommendations.some((r) => r.id === id))) throw new TypeError('Recomendación desconocida o duplicada')
-    if (!['complete', 'impossible', 'search-limit'].includes(impact.solverStatus)) throw new TypeError('solverStatus inválido')
-    if (impact.currentScheduledSessions > impact.requiredSessions || impact.projectedScheduledSessions > impact.requiredSessions
-      || impact.currentCompleteSections > impact.totalSections || impact.projectedCompleteSections > impact.totalSections) throw new TypeError('Contadores fuera de rango')
-    if (impact.solverStatus === 'complete' && (impact.projectedScheduledSessions !== impact.requiredSessions
-      || impact.projectedCompleteSections !== impact.totalSections)) throw new TypeError('Cobertura completa inconsistente')
+    validateVerifiedImpactShape(value.verifiedImpact)
+    if (value.verifiedImpact.recommendationIds.some((id) => !value.recommendations.some((r) => r.id === id))) {
+      throw new TypeError('Recomendación desconocida o duplicada')
+    }
   }
   string(value.summary, 'summary')
   array(value.bottlenecks, 'bottlenecks').forEach((row) => {
@@ -676,5 +803,321 @@ export function validateAcademicNormativeResponse(value, request) {
   if (request) {
     validateAcademicNormativeRequest(request)
     if (value.question !== request.question.trim() || ['facultyId', 'academicPeriod', 'asOf', 'teacherType'].some((key) => value.context[key] !== request[key])) throw new TypeError('Respuesta normativa de otra consulta')
+  }
+}
+
+function validateNormativeCitation(c, asOf) {
+  object(c, ['id', 'documentId', 'title', 'article', 'page', 'url', 'excerpt', 'sourceClass', 'scope', 'reviewedAt', 'effectiveFrom', 'effectiveTo'], 'citation')
+  for (const key of ['id', 'documentId', 'title', 'article', 'excerpt']) string(c[key], key)
+  number(c.page, 'page', 1)
+  if (!normativeSources.includes(c.url) || c.sourceClass !== 'normative' || !['UNMSM', 'FISI'].includes(c.scope)) throw new TypeError('Fuente normativa inválida')
+  normativeDate(c.reviewedAt)
+  for (const key of ['effectiveFrom', 'effectiveTo']) if (c[key] !== null) normativeDate(c[key])
+  if (c.effectiveFrom && c.effectiveTo && c.effectiveFrom > c.effectiveTo) throw new TypeError('Vigencia invertida')
+  if (asOf && ((c.effectiveFrom && c.effectiveFrom > asOf) || (c.effectiveTo && c.effectiveTo < asOf))) throw new TypeError('Cita fuera de fecha')
+}
+
+function validateVerifiedImpactShape(impact) {
+  const counters = ['currentScheduledSessions', 'projectedScheduledSessions', 'requiredSessions', 'currentCompleteSections', 'projectedCompleteSections', 'totalSections']
+  object(impact, [...counters, 'recommendationIds', 'solverStatus'], 'verifiedImpact', ['preservedSections', 'movedSections', 'preservedConformities', 'totalConformities'])
+  counters.forEach((key) => number(impact[key], key, 0))
+  strings(impact.recommendationIds, 'recommendationIds')
+  if (new Set(impact.recommendationIds).size !== impact.recommendationIds.length) throw new TypeError('Recomendación duplicada en impacto')
+  if (!['complete', 'impossible', 'search-limit'].includes(impact.solverStatus)) throw new TypeError('solverStatus inválido')
+  if (impact.currentScheduledSessions > impact.requiredSessions || impact.projectedScheduledSessions > impact.requiredSessions
+    || impact.currentCompleteSections > impact.totalSections || impact.projectedCompleteSections > impact.totalSections) throw new TypeError('Contadores fuera de rango')
+  if (Object.hasOwn(impact, 'preservedSections')) number(impact.preservedSections, 'preservedSections', 0, impact.totalSections)
+  if (Object.hasOwn(impact, 'movedSections')) number(impact.movedSections, 'movedSections', 0, impact.totalSections)
+  if (Object.hasOwn(impact, 'preservedSections') && Object.hasOwn(impact, 'movedSections')
+    && impact.preservedSections + impact.movedSections > impact.totalSections) {
+    throw new TypeError('preservedSections + movedSections excede totalSections')
+  }
+  if (Object.hasOwn(impact, 'preservedConformities')) number(impact.preservedConformities, 'preservedConformities', 0, 256)
+  if (Object.hasOwn(impact, 'totalConformities')) number(impact.totalConformities, 'totalConformities', 0, 256)
+  if (Object.hasOwn(impact, 'preservedConformities') && Object.hasOwn(impact, 'totalConformities')
+    && impact.preservedConformities > impact.totalConformities) {
+    throw new TypeError('preservedConformities excede totalConformities')
+  }
+  if (impact.solverStatus === 'complete' && (impact.projectedScheduledSessions !== impact.requiredSessions
+    || impact.projectedCompleteSections !== impact.totalSections)) throw new TypeError('Cobertura completa inconsistente')
+}
+
+function assistantText(value, name, max, min = 1) {
+  if (typeof value !== 'string') throw new TypeError(`${name} inválido`)
+  const length = [...value].length
+  if (length < min || length > max) throw new TypeError(`${name} inválido`)
+}
+function assistantAction(value) {
+  switch (value?.kind) {
+    case 'simulate':
+      object(value, ['kind'], 'action', ['constraints'])
+      if (Object.hasOwn(value, 'constraints')) {
+        array(value.constraints, 'action.constraints', 2).forEach((kind) => {
+          if (!['avoid_saturday', 'avoid_load_increase'].includes(kind)) throw new TypeError('action.constraints inválidas')
+        })
+      }
+      return
+    case 'load_cap':
+      object(value, ['kind', 'teacherType'], 'action')
+      if (!['ordinario', 'contratado', 'unknown'].includes(value.teacherType)) throw new TypeError('action.teacherType inválido')
+      return
+    case 'simulate_teacher_load': {
+      const amount = Object.hasOwn(value, 'deltaMinutes') ? 'deltaMinutes' : 'targetMinutes'
+      object(value, ['kind', 'teacherId', amount], 'action')
+      assistantText(value.teacherId, 'action.teacherId', 120)
+      number(value[amount], `action.${amount}`, amount === 'deltaMinutes' ? 30 : 60, 2400)
+      return
+    }
+    case 'find_eligible_teachers':
+      object(value, ['kind', 'courseId'], 'action')
+      assistantText(value.courseId, 'action.courseId', 64)
+      return
+    case 'audit':
+    case 'authorization_rule':
+    case 'diagnose_and_simulate':
+    case 'read_review':
+    case 'resolve_review':
+      object(value, ['kind'], 'action')
+      return
+    default:
+      throw new TypeError('action.kind inválido')
+  }
+}
+
+function assistantEntity(value, candidate = false) {
+  object(value, candidate ? ['kind', 'id', 'label'] : ['kind', 'id'], 'entity')
+  if (!['teacher', 'course', 'section', 'room'].includes(value.kind)) throw new TypeError('entity.kind inválido')
+  assistantText(value.id, 'entity.id', 120)
+  if (candidate) assistantText(value.label, 'candidate.label', 200)
+}
+function assistantContext(value) {
+  object(value, [], 'context', ['focusedEntities', 'lastOptionIds', 'activeConstraints'])
+  if (value.focusedEntities !== undefined) array(value.focusedEntities, 'focusedEntities', 8).forEach((entry) => assistantEntity(entry))
+  if (value.lastOptionIds !== undefined) array(value.lastOptionIds, 'lastOptionIds', 4).forEach((id) => {
+    if (typeof id !== 'string') throw new TypeError('lastOptionIds inválido')
+  })
+  if (value.activeConstraints !== undefined) array(value.activeConstraints, 'activeConstraints', 8).forEach((constraint) => {
+    object(constraint, ['kind'], 'constraint', ['subject', 'value'])
+    if (!['avoid_saturday', 'avoid_afternoon', 'avoid_load_increase', 'avoid_split', 'target_teacher_minutes', 'delta_teacher_minutes', 'split_course', 'incorporate_reference', 'block_teacher_time', 'restrict_course_window', 'preserve_existing'].includes(constraint.kind)) throw new TypeError('constraint.kind inválido')
+    if (constraint.subject !== undefined && constraint.subject !== null) assistantText(constraint.subject, 'constraint.subject', 120, 0)
+    if (constraint.value !== undefined && constraint.value !== null) number(constraint.value, 'constraint.value', 0, 3600)
+  })
+}
+
+function assistantReviewContext(value) {
+  object(value, ['round', 'observations', 'conformingTeacherIds'], 'reviewContext')
+  number(value.round, 'reviewContext.round', 1, 100)
+  const seenObs = new Set()
+  array(value.observations, 'reviewContext.observations', 64).forEach((entry) => {
+    object(entry, ['teacherId', 'observation'], 'reviewObservation')
+    resourceId(entry.teacherId)
+    if (seenObs.has(entry.teacherId)) throw new TypeError('reviewObservation.teacherId repetido')
+    seenObs.add(entry.teacherId)
+    if (typeof entry.observation !== 'string' || !entry.observation.trim() || entry.observation.length > 1000) {
+      throw new TypeError('reviewObservation.observation inválido')
+    }
+  })
+  const conforming = array(value.conformingTeacherIds, 'reviewContext.conformingTeacherIds', PLANNING_LIMITS.teachers)
+  conforming.forEach(resourceId)
+  if (new Set(conforming).size !== conforming.length) throw new TypeError('reviewContext.conformingTeacherIds repetido')
+}
+
+export function validateAcademicAssistantRequest(value) {
+  object(
+    value,
+    ['question', 'normativeScope'],
+    'assistantRequest',
+    ['intent', 'proposalId', 'expectedEditVersion', 'focusedSectionId', 'previousTurns', 'context', 'reviewContext', 'action'],
+  )
+  if (typeof value.question !== 'string' || !value.question.trim() || value.question.trim().length > 1000) {
+    throw new TypeError('Pregunta del asistente inválida')
+  }
+  if (value.intent !== undefined && !['auto', 'chat', 'diagnose', 'simulate'].includes(value.intent)) {
+    throw new TypeError('intent inválido')
+  }
+  if (value.proposalId !== undefined) {
+    string(value.proposalId, 'proposalId')
+    if (value.expectedEditVersion === undefined) throw new TypeError('expectedEditVersion requerido con proposalId')
+    number(value.expectedEditVersion, 'expectedEditVersion', 0)
+  } else if (value.expectedEditVersion !== undefined) {
+    throw new TypeError('expectedEditVersion requiere proposalId')
+  }
+  if (value.context !== undefined) assistantContext(value.context)
+  if (value.action !== undefined) assistantAction(value.action)
+  if (value.reviewContext !== undefined) assistantReviewContext(value.reviewContext)
+  if (value.focusedSectionId !== undefined) string(value.focusedSectionId, 'focusedSectionId')
+  object(value.normativeScope, ['facultyId', 'academicPeriod', 'asOf', 'teacherType'], 'normativeScope')
+  if (value.normativeScope.facultyId !== 'FISI' || !isPlanningPeriod(value.normativeScope.academicPeriod)
+    || !['ordinario', 'contratado', 'unknown'].includes(value.normativeScope.teacherType)) {
+    throw new TypeError('Ámbito normativo inválido')
+  }
+  normativeDate(value.normativeScope.asOf)
+  if (value.previousTurns !== undefined) {
+    array(value.previousTurns, 'previousTurns', 6).forEach((turn) => {
+      object(turn, ['role', 'text'], 'previousTurn')
+      if (!['user', 'assistant'].includes(turn.role)) throw new TypeError('role inválido')
+      if (typeof turn.text !== 'string' || !turn.text.trim() || turn.text.length > 1000) throw new TypeError('previousTurn.text inválido')
+    })
+  }
+}
+
+const AUDIT_STATUSES = ['compliant', 'requires-authorization', 'blocking']
+const AUDIT_CATEGORIES = ['coverage', 'teacher_load', 'planning_window', 'thesis_eligibility', 'delivery_mode', 'teacher_review', 'governance']
+
+function assistantNormativeAudit(value, citationIdsSet) {
+  object(
+    value,
+    [
+      'overallStatus',
+      'readyForApproval',
+      'checkedTeachers',
+      'checkedSections',
+      'checkedAssignments',
+      'blockingCount',
+      'authorizationCount',
+      'compliantCount',
+      'checks',
+      'disclaimer',
+    ],
+    'audit',
+  )
+  if (!AUDIT_STATUSES.includes(value.overallStatus)) throw new TypeError('audit.overallStatus inválido')
+  if (typeof value.readyForApproval !== 'boolean') throw new TypeError('audit.readyForApproval inválido')
+  number(value.checkedTeachers, 'audit.checkedTeachers', 0, PLANNING_LIMITS.teachers)
+  number(value.checkedSections, 'audit.checkedSections', 0, PLANNING_LIMITS.sessions)
+  number(value.checkedAssignments, 'audit.checkedAssignments', 0, PLANNING_LIMITS.sessions)
+  number(value.blockingCount, 'audit.blockingCount', 0, 12)
+  number(value.authorizationCount, 'audit.authorizationCount', 0, 12)
+  number(value.compliantCount, 'audit.compliantCount', 0, 12)
+  assistantText(value.disclaimer, 'audit.disclaimer', 300)
+  const checks = array(value.checks, 'audit.checks', 12)
+  if (!checks.length) throw new TypeError('audit.checks vacío')
+  const seenCheckIds = new Set()
+  let blockingCount = 0
+  let authorizationCount = 0
+  let compliantCount = 0
+  checks.forEach((check) => {
+    object(check, ['id', 'category', 'status', 'title', 'detail', 'affectedCount', 'items', 'citationIds'], 'auditCheck')
+    assistantText(check.id, 'auditCheck.id', 64)
+    if (seenCheckIds.has(check.id)) throw new TypeError('auditCheck.id repetido')
+    seenCheckIds.add(check.id)
+    if (!AUDIT_CATEGORIES.includes(check.category)) throw new TypeError('auditCheck.category inválido')
+    if (!AUDIT_STATUSES.includes(check.status)) throw new TypeError('auditCheck.status inválido')
+    assistantText(check.title, 'auditCheck.title', 160)
+    assistantText(check.detail, 'auditCheck.detail', 400)
+    number(check.affectedCount, 'auditCheck.affectedCount', 0, PLANNING_LIMITS.sessions)
+    array(check.items, 'auditCheck.items', 12).forEach((item) => assistantText(item, 'auditCheck.item', 200))
+    const checkCitations = array(check.citationIds, 'auditCheck.citationIds', 8)
+    checkCitations.forEach((cid) => {
+      string(cid, 'auditCheck.citationId')
+      if (!citationIdsSet.has(cid)) throw new TypeError('auditCheck.citationIds refiere cita inexistente')
+    })
+    if (new Set(checkCitations).size !== checkCitations.length) throw new TypeError('auditCheck.citationIds duplicado')
+    if (check.status === 'blocking') blockingCount += 1
+    else if (check.status === 'requires-authorization') authorizationCount += 1
+    else compliantCount += 1
+  })
+  if (value.blockingCount !== blockingCount || value.authorizationCount !== authorizationCount || value.compliantCount !== compliantCount) {
+    throw new TypeError('Contadores de auditoría inconsistentes')
+  }
+  const expectedOverall = blockingCount > 0 ? 'blocking' : authorizationCount > 0 ? 'requires-authorization' : 'compliant'
+  if (value.overallStatus !== expectedOverall) throw new TypeError('audit.overallStatus inconsistente')
+  if (blockingCount > 0 && value.readyForApproval) throw new TypeError('audit.readyForApproval incompatible con bloqueos')
+}
+
+export function validateAcademicAssistantResponse(value, request) {
+  object(
+    value,
+    ['revision', 'question', 'answer', 'source', 'trace', 'options', 'bottlenecks', 'citations', 'gaps', 'followUps'],
+    'assistantResponse',
+    value?.revision === 'PA-ASSISTANT-2' ? ['proposalId', 'editVersion', 'normativeStatus', 'clarification', 'context', 'audit'] : ['proposalId', 'editVersion', 'normativeStatus'],
+  )
+  const v2 = value.revision === 'PA-ASSISTANT-2'
+  if (!v2 && value.revision !== 'PA-ASSISTANT-1') throw new TypeError('Revisión de asistente inválida')
+  if (typeof value.question !== 'string' || !value.question.trim() || value.question.length > 1000) throw new TypeError('question inválido')
+  if (typeof value.answer !== 'string' || !value.answer.trim() || value.answer.length > 4000) throw new TypeError('answer inválido')
+  if (value.proposalId !== undefined) string(value.proposalId, 'proposalId')
+  if (value.editVersion !== undefined) number(value.editVersion, 'editVersion', 0)
+  if (value.normativeStatus !== undefined && !['supported', 'not-determined', 'conflict'].includes(value.normativeStatus)) {
+    throw new TypeError('normativeStatus inválido')
+  }
+  object(value.source, ['mode', 'providerLabel'], 'source', ['fallbackReason'])
+  if (!['llm-assisted', 'autonomous-deterministic'].includes(value.source.mode)) throw new TypeError('source.mode inválido')
+  if (value.source.providerLabel !== null) string(value.source.providerLabel, 'providerLabel')
+  if (value.source.fallbackReason !== undefined
+    && !['not_configured', 'timeout', 'rate_limited', 'upstream_error', 'invalid_llm_output', 'disabled'].includes(value.source.fallbackReason)) {
+    throw new TypeError('source.fallbackReason inválido')
+  }
+  if (v2 && value.context !== undefined) assistantContext(value.context)
+  if (v2 && value.clarification !== undefined) {
+    object(value.clarification, ['question', 'candidates'], 'clarification')
+    assistantText(value.clarification.question, 'clarification.question', 300)
+    const candidates = array(value.clarification.candidates, 'candidates', 6)
+    if (candidates.length < 2) throw new TypeError('clarification.candidates insuficientes')
+    candidates.forEach((candidate) => assistantEntity(candidate, true))
+  }
+  array(value.trace, 'trace', v2 ? 16 : 12).forEach((step) => {
+    if (v2) {
+      object(step, ['agent', 'tool', 'label'], 'traceStep', ['summary'])
+      if (!['router', 'diagnosis', 'entity', 'scenario', 'normative', 'guard', 'writer'].includes(step.agent)) throw new TypeError('trace.agent inválido')
+      if (typeof step.tool !== 'string' || !/^[a-z_]{1,48}$/.test(step.tool)) throw new TypeError('trace.tool inválido')
+      assistantText(step.label, 'trace.label', 200)
+      if (step.summary !== undefined && step.summary !== null) assistantText(step.summary, 'trace.summary', 300, 0)
+      return
+    }
+    object(step, ['tool', 'label'], 'traceStep', ['summary'])
+    if (!['inspect_schedule', 'inspect_entity', 'explore_scenarios', 'query_regulations'].includes(step.tool)) {
+      throw new TypeError('Herramienta de asistente desconocida')
+    }
+    string(step.label, 'label')
+    if (step.summary !== undefined) string(step.summary, 'summary')
+  })
+  const optionIds = new Set()
+  array(value.options, 'options', 4).forEach((opt) => {
+    object(opt, ['id', 'label', 'summary', 'recommendationIds', 'patches', 'impact', 'details'], 'option', ['recommended', 'requiresAuthorization'])
+    string(opt.id, 'option.id')
+    if (optionIds.has(opt.id)) throw new TypeError('option.id duplicado')
+    optionIds.add(opt.id)
+    string(opt.label, 'option.label')
+    string(opt.summary, 'option.summary')
+    if (opt.recommended !== undefined && typeof opt.recommended !== 'boolean') throw new TypeError('recommended inválido')
+    if (opt.requiresAuthorization !== undefined && typeof opt.requiresAuthorization !== 'boolean') throw new TypeError('requiresAuthorization inválido')
+    strings(opt.recommendationIds, 'recommendationIds')
+    const patches = array(opt.patches, 'patches', 20)
+    if (!patches.length) throw new TypeError('option.patches vacío')
+    patches.forEach(validateAcademicAdvisorPatch)
+    validateVerifiedImpactShape(opt.impact)
+    strings(opt.details, 'details')
+  })
+  array(value.bottlenecks, 'bottlenecks', 12).forEach((row) => {
+    object(row, ['category', 'title', 'detail', 'affectedSessionCount'], 'bottleneck')
+    if (!['teacher_load', 'planning_window', 'missing_resource', 'delivery_mode', 'other'].includes(row.category)) {
+      throw new TypeError('bottleneck.category inválido')
+    }
+    string(row.title, 'title')
+    string(row.detail, 'detail')
+    number(row.affectedSessionCount, 'affectedSessionCount', 0)
+  })
+  const asOf = request?.normativeScope?.asOf
+  array(value.citations, 'citations', 8).forEach((c) => validateNormativeCitation(c, asOf))
+  const citationIdsSet = new Set(value.citations.map((c) => c.id))
+  if (citationIdsSet.size !== value.citations.length) throw new TypeError('Citas duplicadas')
+  if (v2 && value.audit !== undefined) assistantNormativeAudit(value.audit, citationIdsSet)
+  strings(value.gaps, 'gaps')
+  array(value.followUps, 'followUps', 4).forEach((chip) => {
+    if (typeof chip === 'string') {
+      string(chip, 'followUps')
+      return
+    }
+    object(chip, ['label', 'action'], 'followUp')
+    assistantText(chip.label, 'followUp.label', 2048)
+    assistantAction(chip.action)
+  })
+  if (request) {
+    validateAcademicAssistantRequest(request)
+    if (value.question !== request.question.trim()) throw new TypeError('Respuesta de otra pregunta')
+    if (request.proposalId !== undefined && (value.proposalId !== request.proposalId || value.editVersion !== request.expectedEditVersion)) {
+      throw new TypeError('Respuesta de propuesta desactualizada')
+    }
   }
 }

@@ -4,11 +4,13 @@ import math
 import time
 from collections import defaultdict
 from functools import lru_cache
+from typing import Literal
 from ortools.sat.python import cp_model
 
 from models import (
     AssignmentOutput,
     CourseInput,
+    CourseWindowConstraint,
     DiagnosticOutput,
     PlanningPolicyInput,
     RequiredSessionInput,
@@ -102,6 +104,31 @@ def _merge_availability(availability: list[TimeInterval]) -> tuple[tuple[int, in
     return tuple(merged)
 
 
+def _window_constraint_key(
+    wc: CourseWindowConstraint | None,
+) -> tuple[tuple[int, ...] | None, int | None, int | None]:
+    if wc is None:
+        return (None, None, None)
+    days = tuple(sorted(set(wc.allowedDays))) if wc.allowedDays is not None else None
+    return (days, wc.minStartMinute, wc.maxEndMinute)
+
+
+def _interval_matches_window_constraint(
+    wc_key: tuple[tuple[int, ...] | None, int | None, int | None],
+    day: int,
+    start: int,
+    end: int,
+) -> bool:
+    allowed_days, min_start, max_end = wc_key
+    if allowed_days is not None and day not in allowed_days:
+        return False
+    if min_start is not None and start < min_start:
+        return False
+    if max_end is not None and end > max_end:
+        return False
+    return True
+
+
 def _calendar_day_masks(calendar: tuple[tuple[int, int, int], ...], step: int) -> dict[int, int]:
     masks: dict[int, int] = {}
     for d, start, end in calendar:
@@ -169,13 +196,16 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             if cid in courses_by_id and is_eligible_for_course(t, cid, has_policy):
                 teachers_by_course[cid].append(t)
 
-    # Exact common time-grid divisor across windows, requirements, and availabilities.
     bucket_minutes = math.gcd(30, req.startStepMinutes)
     for w in req.windows:
         bucket_minutes = math.gcd(bucket_minutes, w.startMinute)
         bucket_minutes = math.gcd(bucket_minutes, w.endMinute)
     for r in req.requirements:
         bucket_minutes = math.gcd(bucket_minutes, r.durationMinutes)
+    if req.preserveExistingAssignments and req.existingAssignments:
+        for existing in req.existingAssignments:
+            bucket_minutes = math.gcd(bucket_minutes, existing.interval.startMinute)
+            bucket_minutes = math.gcd(bucket_minutes, existing.interval.endMinute)
     avail_step = bucket_minutes
     for res in (*req.teachers, *req.rooms):
         for w in res.availability:
@@ -183,6 +213,11 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             avail_step = math.gcd(avail_step, w.endMinute)
 
     # Pre-merge calendars and precompute exact bitmasks per day.
+    windows_calendar = _merge_availability(req.windows)
+    course_wc_keys: dict[str, tuple[tuple[int, ...] | None, int | None, int | None]] = {
+        c.courseId: _window_constraint_key(c.windowConstraint) for c in req.courses
+    }
+    rooms_by_id = {r.id: r for r in req.rooms}
     availability_keys: dict[tuple[str, str], tuple[tuple[int, int, int], ...]] = {}
     avail_day_masks: dict[tuple[str, str], dict[int, int]] = {}
     pref_calendars: dict[str, tuple[tuple[int, int, int], ...]] = {}
@@ -208,11 +243,22 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         return (dmask & req_mask) == req_mask
 
     @lru_cache(maxsize=None)
-    def slots_for(senior: bool, duration: int) -> tuple[tuple[int, int, int], ...]:
+    def slots_for(
+        senior: bool,
+        duration: int,
+        wc_key: tuple[tuple[int, ...] | None, int | None, int | None] = (None, None, None),
+    ) -> tuple[tuple[int, int, int], ...]:
         cycle_rep = 7 if senior else 1
+        allowed_days, min_start, max_end = wc_key
         slots = set()
         for w in req.windows:
+            if allowed_days is not None and w.day not in allowed_days:
+                continue
             for start in range(w.startMinute, w.endMinute - duration + 1, req.startStepMinutes):
+                if min_start is not None and start < min_start:
+                    continue
+                if max_end is not None and start + duration > max_end:
+                    continue
                 rank = planning_time_rank(cycle_rep, start, w.day, duration, req.planningPolicy)
                 if rank is not None:
                     slots.add((rank, w.day, start))
@@ -227,6 +273,130 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             for day in ordered_days
             if i < len(by_day[day])
         )
+
+    preserved_sids: set[str] = set()
+    preserved_by_section: dict[str, list[AssignmentOutput]] = {}
+    preserved_occupied: dict[tuple, int] = defaultdict(int)
+    preserved_loads: dict[str, int] = defaultdict(int)
+    preserved_course_counts: dict[tuple[str, str], int] = defaultdict(int)
+    if req.preserveExistingAssignments and req.existingAssignments:
+        existing_by_section: dict[str, list[AssignmentOutput]] = defaultdict(list)
+        for item in req.existingAssignments:
+            existing_by_section[item.sectionId].append(item)
+
+        priority_teachers = set(req.priorityPreserveTeacherIds or ())
+        ordered_existing_sids = sorted(
+            existing_by_section,
+            key=lambda s: (0 if existing_by_section[s][0].teacherId in priority_teachers else 1, s),
+        )
+        for sid in ordered_existing_sids:
+            sec = sections_by_id.get(sid)
+            if sec is None:
+                continue
+            course = courses_by_id.get(sec.courseId)
+            s_reqs = reqs_by_section.get(sid)
+            if course is None or not s_reqs:
+                continue
+            items = existing_by_section[sid]
+            by_req_id = {a.id: a for a in items}
+            if len(items) != len(s_reqs) or len(by_req_id) != len(s_reqs):
+                continue
+            ordered_placed: list[AssignmentOutput] = []
+            valid_section = True
+            for r in s_reqs:
+                a = by_req_id.get(r.id)
+                if a is None or a.sectionId != sid or (a.interval.endMinute - a.interval.startMinute) != r.durationMinutes:
+                    valid_section = False
+                    break
+                ordered_placed.append(a)
+            if not valid_section:
+                continue
+
+            tid = ordered_placed[0].teacherId
+            if any(a.teacherId != tid for a in ordered_placed):
+                continue
+            teacher = teachers_by_id.get(tid)
+            if teacher is None or not is_eligible_for_course(teacher, sec.courseId, has_policy):
+                continue
+
+            sec_duration = sum(r.durationMinutes for r in s_reqs)
+            if preserved_loads[tid] + sec_duration > teacher.maxWeeklyMinutes:
+                continue
+            lim = teacher_limits.get((tid, sec.courseId))
+            if lim is not None and preserved_course_counts[(tid, sec.courseId)] + 1 > lim:
+                continue
+
+            wc_key = course_wc_keys.get(sec.courseId, (None, None, None))
+            if course.deliveryMode != "split" and len(ordered_placed) > 1:
+                first_w = ordered_placed[0].interval
+                for idx_p in range(1, len(ordered_placed)):
+                    prev_w = ordered_placed[idx_p - 1].interval
+                    cur_w = ordered_placed[idx_p].interval
+                    if cur_w.day != first_w.day or cur_w.startMinute != prev_w.endMinute:
+                        valid_section = False
+                        break
+                if not valid_section:
+                    continue
+                if planning_time_rank(course.cycle, first_w.startMinute, first_w.day, sec_duration, req.planningPolicy) is None:
+                    continue
+
+            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            local_occ: dict[tuple, int] = defaultdict(int)
+            for r, a in zip(s_reqs, ordered_placed):
+                w = a.interval
+                dur = w.endMinute - w.startMinute
+                if not covers_calendar(windows_calendar, w.day, w.startMinute, w.endMinute):
+                    valid_section = False
+                    break
+                if not _interval_matches_window_constraint(wc_key, w.day, w.startMinute, w.endMinute):
+                    valid_section = False
+                    break
+                if planning_time_rank(course.cycle, w.startMinute, w.day, dur, req.planningPolicy) is None:
+                    valid_section = False
+                    break
+                if not covers("teacher", tid, w.day, w.startMinute, w.endMinute):
+                    valid_section = False
+                    break
+                room = rooms_by_id.get(a.roomId)
+                if room is None or room.capacity < sec.capacity:
+                    valid_section = False
+                    break
+                if has_policy and r.type == "L" and room.kind != "laboratory":
+                    valid_section = False
+                    break
+                if not covers("room", room.id, w.day, w.startMinute, w.endMinute):
+                    valid_section = False
+                    break
+                b_start = w.startMinute // bucket_minutes
+                b_len = dur // bucket_minutes
+                mask = ((1 << b_len) - 1) << b_start
+                keys = [("teacher", tid, w.day), ("room", room.id, w.day)]
+                if cohort is not None:
+                    keys.append(("cohort", cohort, w.day))
+                if any((preserved_occupied[k] | local_occ[k]) & mask for k in keys):
+                    valid_section = False
+                    break
+                for k in keys:
+                    local_occ[k] |= mask
+            if not valid_section:
+                continue
+
+            preserved_sids.add(sid)
+            preserved_by_section[sid] = [
+                AssignmentOutput(
+                    id=r.id,
+                    sectionId=sid,
+                    teacherId=tid,
+                    roomId=a.roomId,
+                    interval=TimeInterval(day=a.interval.day, startMinute=a.interval.startMinute, endMinute=a.interval.endMinute),
+                    sessionType=r.type,
+                )
+                for r, a in zip(s_reqs, ordered_placed)
+            ]
+            preserved_loads[tid] += sec_duration
+            preserved_course_counts[(tid, sec.courseId)] += 1
+            for k, mask in local_occ.items():
+                preserved_occupied[k] |= mask
 
     precheck_diagnostics: list[DiagnosticOutput] = []
     excluded_sections: set[str] = set()
@@ -287,8 +457,9 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 if course.deliveryMode == "split"
                 else [minutes]
             )
-            has_window = all(bool(slots_for(senior, dur)) for dur in blocks)
-            if not has_window:
+            wc_key = course_wc_keys[course.courseId]
+            has_window = all(bool(slots_for(senior, dur, wc_key)) for dur in blocks)
+            if not has_window and sec.id not in preserved_sids:
                 b_str = "/".join(str(b) for b in blocks)
                 exclude_secs(
                     [sec.id],
@@ -312,8 +483,11 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
 
         if total_cap < len(viable_sections):
             avail_sum = sum(t.maxWeeklyMinutes for t in eligible_teachers)
+            preserved_viable = [s for s in viable_sections if s.id in preserved_sids]
+            other_viable = [s for s in viable_sections if s.id not in preserved_sids]
+            ordered_viable = preserved_viable + other_viable
             exclude_secs(
-                [s.id for s in viable_sections[total_cap:]],
+                [s.id for s in ordered_viable[total_cap:]],
                 "TEACHER_CAPACITY_SHORTFALL",
                 f"{course.courseId} requiere {len(viable_sections)} secciones de {minutes} min; los docentes habilitados cubren {total_cap} ({avail_sum} min disponibles)",
             )
@@ -421,8 +595,9 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     b_base = (1 << b_len) - 1
                     a_len = block_duration // avail_step
                     a_base = (1 << a_len) - 1
+                    wc_key = course_wc_keys[sec.courseId]
                     found = False
-                    for rank, day, start in slots_for(senior, block_duration):
+                    for rank, day, start in slots_for(senior, block_duration, wc_key):
                         incumbent_visits += 1
                         if time.monotonic() >= construction_deadline:
                             break
@@ -479,6 +654,9 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     return placements, max_rank
             return None
 
+        for p_sid in sorted(preserved_sids):
+            commit_section(sections_by_id[p_sid], preserved_by_section[p_sid], 0)
+
         ordered = sorted(
             req.sections,
             key=lambda sec: (
@@ -493,7 +671,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         for sec in ordered:
             if time.monotonic() >= construction_deadline:
                 break
-            if sec.id in excluded_sections:
+            if sec.id in excluded_sections or sec.id in preserved_sids:
                 continue
             res = try_place_section(sec)
             if res is not None:
@@ -501,7 +679,6 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             else:
                 unplaced_secs.append(sec)
 
-        # 1-step ejection-chain repair: evict a single blocker, place the unplaced section, re-place the blocker.
         if unplaced_secs and time.monotonic() < construction_deadline:
             for sec in unplaced_secs:
                 if time.monotonic() >= construction_deadline:
@@ -515,19 +692,18 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
                 blocks = [[r] for r in items] if course.deliveryMode == "split" else [items]
                 repaired = False
-                # Candidate blockers: placed sections sharing an eligible teacher or the same cohort.
                 candidate_blockers: list[str] = []
                 seen_blockers: set[str] = set()
                 for teacher in teachers_by_course[sec.courseId]:
                     for day in range(1, 7):
                         for b_sid in owner_by_bucket.get(("teacher", teacher.id, day), {}).values():
-                            if b_sid not in seen_blockers:
+                            if b_sid not in seen_blockers and b_sid not in preserved_sids:
                                 seen_blockers.add(b_sid)
                                 candidate_blockers.append(b_sid)
                 if cohort is not None:
                     for day in range(1, 7):
                         for b_sid in owner_by_bucket.get(("cohort", cohort, day), {}).values():
-                            if b_sid not in seen_blockers:
+                            if b_sid not in seen_blockers and b_sid not in preserved_sids:
                                 seen_blockers.add(b_sid)
                                 candidate_blockers.append(b_sid)
                 for b_sid in candidate_blockers:
@@ -588,7 +764,6 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
 
     if use_focused_lns:
         unlocked: set[str] = {s.id for s in unplaced_non_excluded}
-        # Expand 1-hop neighborhood: placed sections sharing an eligible teacher or cohort with any unplaced section.
         target_teachers: set[str] = set()
         target_cohorts: set[tuple[int, int]] = set()
         for s in unplaced_non_excluded:
@@ -600,6 +775,8 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         MAX_LNS_NEIGHBORS = 6
         neighbors_added = 0
         for sid, placed in incumbent_by_section.items():
+            if sid in preserved_sids:
+                continue
             if neighbors_added >= MAX_LNS_NEIGHBORS:
                 break
             sec = sections_by_id[sid]
@@ -626,6 +803,17 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     fixed_occupied[("room", a.roomId, day)] |= mask
                     if cohort is not None:
                         fixed_occupied[("cohort", cohort, day)] |= mask
+    elif preserved_sids:
+        for p_sid in preserved_sids:
+            incumbent_by_section[p_sid] = preserved_by_section[p_sid]
+        if not incumbent:
+            for p_sid in sorted(preserved_sids):
+                incumbent.extend(preserved_by_section[p_sid])
+        fixed_incumbent_sids.update(preserved_sids)
+        fixed_occupied.update(preserved_occupied)
+        fixed_loads.update(preserved_loads)
+        fixed_course_counts.update(preserved_course_counts)
+        active_cp_sids = {s.id for s in non_excluded_sections if s.id not in preserved_sids}
 
     model = cp_model.CpModel()
     MAX_PLACEMENTS_PER_TEACHER_SECTION = 6 if use_focused_lns else 24
@@ -688,11 +876,12 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         senior = (course.cycle or 0) >= 7
         cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
 
-        interleaved_slots = list(slots_for(senior, block_duration))
+        wc_key = course_wc_keys[sec.courseId]
+        interleaved_slots = list(slots_for(senior, block_duration, wc_key))
         if interleaved_slots:
             rot = sec_idx % len(interleaved_slots)
             interleaved_slots = interleaved_slots[rot:] + interleaved_slots[:rot]
-        split_slots_by_req = {r.id: slots_for(senior, r.durationMinutes) for r in s_reqs} if is_split else {}
+        split_slots_by_req = {r.id: slots_for(senior, r.durationMinutes, wc_key) for r in s_reqs} if is_split else {}
 
         for t_idx, teacher in enumerate(eligible_teachers):
             if teacher.maxWeeklyMinutes - fixed_loads[teacher.id] < block_duration:
@@ -877,7 +1066,8 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     if time.monotonic() >= deadline:
         return generation_timeout()
     rem_budget = max(0.001, deadline - time.monotonic() - min(0.05, req.maxTimeSeconds * 0.1))
-    solver.parameters.max_time_in_seconds = min(rem_budget, 0.015) if use_focused_lns else rem_budget
+    lns_cap = 0.25 if preserved_sids else 0.015
+    solver.parameters.max_time_in_seconds = min(rem_budget, lns_cap) if use_focused_lns else rem_budget
     solver.parameters.num_search_workers = 1 if use_focused_lns else 4
     status_code = solver.solve(model)
 
@@ -928,6 +1118,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     complete = len(missing_ids) == 0
 
     diagnostics: list[DiagnosticOutput] = []
+    status_str: Literal["complete", "partial", "impossible", "search-limit"]
     if complete:
         status_str = "complete"
         diagnostics.append(
@@ -957,7 +1148,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     diagnostics.extend(precheck_diagnostics)
 
     return SolveScheduleResponse(
-        status=status_str,  # type: ignore[arg-type]
+        status=status_str,
         assignments=assignments,
         exploredCandidates=int(solver.num_booleans),
         candidateVisits=max(candidate_visits, int(solver.num_branches)),
