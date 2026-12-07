@@ -1,0 +1,17 @@
+Own synthetic stack ready; fresh draft store /tmp/sum-redesign-synthetic-L6dk4r; LLM disabled
+2026-11-10-unknown: 0/0 citations without backing fragments
+2026-11-10-ordinary: 0/4 citations without backing fragments
+tc-limit: 0/4 citations without backing fragments
+tc-paraphrase: 0/4 citations without backing fragments
+academic-hour: 0/1 citations without backing fragments
+approval: 0/2 citations without backing fragments
+postgraduate: 0/1 citations without backing fragments
+renacyt: 0/1 citations without backing fragments
+paid-postgraduate: 0/1 citations without backing fragments
+contractor: 0/0 citations without backing fragments
+out-of-scope: 0/0 citations without backing fragments
+unknown-regime: 0/0 citations without backing fragments
+follow-up-hour: 0/1 citations without backing fragments
+follow-up: 0/4 citations without backing fragments
+{"questionCount":14,"citationCount":23,"citationsWithoutBackingFragment":0,"shareWithoutBackingFragment":0}
+Own synthetic stack stopped: [{"pid":150585,"code":0,"signal":null},{"pid":150569,"code":143,"signal":null},{"pid":150561,"code":null,"signal":"SIGTERM"},{"pid":150518,"code":null,"signal":"SIGTERM"}]

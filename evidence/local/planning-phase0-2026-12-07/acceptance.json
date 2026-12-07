@@ -1,5 +1,7 @@
 {
   "source": "Dedicated stack: built-in entirely synthetic academic seed, fresh /tmp draft store, extractive local normative corpus, disabled LLM",
+  "commitSha": "b62f94316abec053f41d74a6b99eb1d9edadb9c2",
+  "trackedTreeClean": true,
   "base": "http://127.0.0.1:5646",
   "results": [
     {
@@ -8,6 +10,10 @@
     },
     {
       "id": "theme-dark-and-light-persist",
+      "passed": true
+    },
+    {
+      "id": "synthetic-environment-badge-follows-catalog-provenance",
       "passed": true
     },
     {
@@ -42,6 +48,22 @@
   "errors": [],
   "external": [],
   "requests": [
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
     {
       "method": "GET",
       "path": "/api/local/programacion-academica/v1/catalogo"
@@ -120,6 +142,14 @@
     }
   ],
   "responses": [
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
     {
       "path": "/api/local/programacion-academica/v1/catalogo",
       "status": 200
