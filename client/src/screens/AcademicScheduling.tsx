@@ -1,10 +1,10 @@
 import { AdvisorOutcome } from '../components/ai-elements/AdvisorOutcome'
 import { PlanningFetchLoading } from '../components/PlanningFetchLoading'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { academicSectionCoverage, formatAcademicInterval } from '../data/academicScheduling'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { academicSectionCoverage, formatAcademicInterval, selectObservedOfferCourseIds } from '../data/academicScheduling'
 import type { AcademicAdvisorPatch, PlanningPeriod } from '../data/academicScheduling'
-import type { AcademicAdjustment, AcademicAllocationPolicy, AcademicDraftState, AcademicPlanningResources } from '../../../shared/programacion-academica-api.mjs'
+import type { AcademicAdjustment, AcademicAllocationPolicy, AcademicDemandSourceId, AcademicDraftState, AcademicPlanningResources } from '../../../shared/programacion-academica-api.mjs'
 import { usePlanningSessionContext } from '../components/PlanningSessionProvider'
 import type { PlanningPreparationView, PlanningBlock } from '../data/planningSession'
 import { AcademicResourceEditor } from './AcademicResourceEditor'
@@ -88,7 +88,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
     return () => cancelAnimationFrame(rafId)
   }, [viewMode])
 
-  const { catalog, proposal, proposalResources, editingBlock, demands, capacities, patterns, deliveryModes,
+  const { catalog, proposal, proposalResources, editingBlock, demands, capacities, demandDefaultsMeta, patterns, deliveryModes,
     selectedCourses, demandSourceId, demandEstimate, resources, allocationPolicy } = state
   const planningPeriod = state.period
   const planningPolicy = state.policy
@@ -146,6 +146,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
     onApplyPatches: handleApplyAssistantPatches,
   })
   const validDemands = view.offerValid
+  const observedOfferCourseIds = useMemo(() => catalog ? selectObservedOfferCourseIds(catalog.courses, demandDefaultsMeta) : [], [catalog, demandDefaultsMeta])
   const canSave = view.canSave
   const disabledSaveReason = view.disabledSaveReason
   const preparationAction = view.primaryAction('preparacion')
@@ -235,7 +236,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
     commands.edit({ type: 'applyBulkChanges', demands: newDemands, capacities: newCapacities })
   const updateDemand = (courseId: string, value: string) => commands.edit({ type: 'updateDemand', courseId, value })
   const updateCapacity = (courseId: string, value: string) => commands.edit({ type: 'updateCapacity', courseId, value })
-  const changeDemandSource = (value: 'existing-regular-v1' | 'independent-120-v1') => commands.edit({ type: 'changeDemandSource', value })
+  const changeDemandSource = (value: AcademicDemandSourceId) => commands.edit({ type: 'changeDemandSource', value })
   const updatePattern = (courseId: string, value: string) => commands.edit({ type: 'updatePattern', courseId, value })
   const updateDeliveryMode = (courseId: string, value: 'continuous' | 'split') => commands.edit({ type: 'updateDeliveryMode', courseId, value })
   const updateResources = (value: AcademicPlanningResources) => commands.edit({ type: 'updateResources', value })
@@ -444,6 +445,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
             onSelectCourses={selectCourses}
             demands={demands}
             capacities={capacities}
+            demandDefaultsMeta={demandDefaultsMeta}
             patterns={patterns}
             deliveryModes={deliveryModes}
             onUpdateDemand={updateDemand}
@@ -487,9 +489,9 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
       {preparationView === 'resumen' && (
       <div className="planning-preparation-view">
         <PlanningPreparationSummary selectedCourses={selectedCourses.length} invalidCourses={view.invalidCourses.length}
-          catalogCourseCount={catalog?.courses.length ?? 0} selectionDisabled={lockedDraft || draftBusy || generating}
-          onSelectAllCourses={() => selectCourses(catalog?.courses.map((course) => course.courseId) ?? [])}
-          invalidOfferNote={!validDemands ? 'Ingresa demanda válida y capacidad entera positiva para cada curso seleccionado. Sin selección se genera una propuesta vacía.' : undefined}
+          observedOfferCourseCount={observedOfferCourseIds.length} selectionDisabled={lockedDraft || draftBusy || generating}
+          onSelectObservedOfferCourses={() => selectCourses(observedOfferCourseIds)}
+          invalidOfferNote={!validDemands ? 'Cada curso seleccionado necesita una demanda mayor que 0 y una capacidad entera positiva. Ingresa la demanda o desmarca los cursos sin oferta observada.' : undefined}
           teachers={resources.teachers.length} rooms={resources.rooms.length} offerReady={preparationAction?.id === 'generate'}>
           <div className="academic-scheduling__locked-workspace">
             {catalog && <section className="academic-scheduling__section academic-scheduling__generate" aria-labelledby="academic-scheduling-generate">

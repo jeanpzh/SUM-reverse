@@ -10,7 +10,9 @@ import {
 export const ACADEMIC_REVISION = 'PA-DEMO-1'
 export const ACADEMIC_ROUTE = '/local/programacion-academica'
 export const ACADEMIC_API = '/api/local/programacion-academica/v1'
-const demandSources = ['existing-regular-v1', 'independent-120-v1']
+const demandSources = ['existing-regular-v1', 'independent-120-v1', 'observed-aggregate-2026-2']
+const aggregateDemandSourceId = 'observed-aggregate-2026-2'
+const demandEstimationBases = ['course-history', 'cycle-average-fallback', 'no-observed-offer']
 const draftStates = ['draft', 'ready-for-review', 'in-review', 'ready-for-approval', 'approved', 'published']
 function draftId(value) {
   if (typeof value !== 'string' || !UUID4_PATTERN.test(value)) throw new TypeError('Identificador de propuesta guardada inválido')
@@ -231,7 +233,8 @@ export function validateAcademicDemandRequest(value) {
   string(value.revision, 'revision')
   if (!demandSources.includes(value.sourceId) || value.targetPeriod !== '2027-I') throw new TypeError('Fuente o periodo de demanda no admitido')
   const ids = new Set()
-  array(value.courses, 'courses', 32).forEach((row) => {
+  const maxCourses = value.sourceId === aggregateDemandSourceId ? PLANNING_LIMITS.courses : 32
+  array(value.courses, 'courses', maxCourses).forEach((row) => {
     object(row, ['courseId', 'targetCapacity'], 'demandCourse')
     resourceId(row.courseId)
     number(row.targetCapacity, 'targetCapacity', 1)
@@ -243,16 +246,59 @@ export function validateAcademicDemandEstimate(value) {
   object(value, ['revision', 'source', 'rows'], 'demandEstimate')
   if (value.revision !== ACADEMIC_REVISION) throw new TypeError('Revisión de estimación incompatible')
   const source = value.source
-  object(source, ['id', 'label', 'revision', 'kind', 'targetPeriod', 'cutoffPeriod', 'schoolId', 'planId', 'populationSize', 'recordCount', 'duplicateRecords', 'reference', 'limitations'], 'demandSource')
+  object(source, ['id', 'label', 'revision', 'kind', 'targetPeriod', 'cutoffPeriod', 'schoolId', 'planId', 'populationSize', 'recordCount', 'duplicateRecords', 'reference', 'limitations'], 'demandSource', ['evidenceClass'])
+  const isAggregate = source.id === aggregateDemandSourceId
   if (!demandSources.includes(source.id) || source.kind !== 'synthetic' || source.targetPeriod !== '2027-I'
-    || source.cutoffPeriod !== '2026-1' || source.schoolId !== 'SISTEMAS' || source.planId !== 'SYN-SIS-PLAN') throw new TypeError('Procedencia de demanda inválida')
-  for (const field of ['label', 'revision', 'reference']) string(source[field], field)
-  for (const field of ['populationSize', 'recordCount', 'duplicateRecords']) number(source[field], field, 0, 1000)
-  if (source.recordCount !== source.populationSize + source.duplicateRecords) throw new TypeError('Población inconsistente')
+    || source.schoolId !== 'SISTEMAS') throw new TypeError('Procedencia de demanda inválida')
+  if (isAggregate) {
+    if (source.cutoffPeriod !== '2026-2' || source.planId !== 'PLAN-2018' || source.evidenceClass !== 'observed') {
+      throw new TypeError('Procedencia de demanda agregada inválida')
+    }
+    for (const field of ['label', 'revision', 'reference']) string(source[field], field)
+    number(source.populationSize, 'populationSize', 0, 0)
+    number(source.recordCount, 'recordCount', 0, 100000)
+    number(source.duplicateRecords, 'duplicateRecords', 0, 0)
+  } else {
+    if (source.cutoffPeriod !== '2026-1' || source.planId !== 'SYN-SIS-PLAN') throw new TypeError('Procedencia de demanda inválida')
+    if (Object.hasOwn(source, 'evidenceClass') && source.evidenceClass !== 'local-only') throw new TypeError('Clasificación de evidencia inválida')
+    for (const field of ['label', 'revision', 'reference']) string(source[field], field)
+    for (const field of ['populationSize', 'recordCount', 'duplicateRecords']) number(source[field], field, 0, 1000)
+    if (source.recordCount !== source.populationSize + source.duplicateRecords) throw new TypeError('Población inconsistente')
+  }
   array(source.limitations, 'limitations', 32).forEach((item) => string(item, 'limitation'))
   if (!source.limitations.length) throw new TypeError('Faltan limitaciones de la estimación')
   const ids = new Set()
-  array(value.rows, 'rows', 32).forEach((row) => {
+  const maxRows = isAggregate ? PLANNING_LIMITS.courses : 32
+  array(value.rows, 'rows', maxRows).forEach((row) => {
+    if (isAggregate) {
+      object(row, ['courseId', 'eligible', 'retakeEligible', 'nonEligible', 'insufficient', 'baseDemand', 'targetCapacity', 'suggestedSections', 'reasons', 'estimationBasis', 'isFallback', 'observedSections', 'observedTotalCap', 'notice'], 'demandRow')
+      resourceId(row.courseId)
+      if (ids.has(row.courseId)) throw new TypeError('Curso duplicado en estimación')
+      ids.add(row.courseId)
+      for (const field of ['eligible', 'retakeEligible', 'nonEligible', 'insufficient']) number(row[field], field, 0, 0)
+      number(row.baseDemand, 'baseDemand', 0, 10000)
+      number(row.targetCapacity, 'targetCapacity', 1)
+      const expectedSections = row.baseDemand > 0 ? Math.max(1, Math.ceil(row.baseDemand / row.targetCapacity)) : 0
+      number(row.suggestedSections, 'suggestedSections', 0, 10000)
+      if (row.suggestedSections !== expectedSections) throw new TypeError('Conteos de demanda inconsistentes')
+      if (array(row.reasons, 'reasons', 0).length !== 0) throw new TypeError('Motivos inconsistentes')
+      if (!demandEstimationBases.includes(row.estimationBasis) || typeof row.isFallback !== 'boolean'
+        || row.isFallback !== (row.estimationBasis === 'cycle-average-fallback')) {
+        throw new TypeError('Base de estimación o marca de respaldo inválida')
+      }
+      if (row.estimationBasis === 'course-history') {
+        number(row.observedSections, 'observedSections', 1, 1000)
+        number(row.observedTotalCap, 'observedTotalCap', 1, 100000)
+        if (row.notice !== null) string(row.notice, 'notice')
+      } else {
+        if (row.observedSections !== null || row.observedTotalCap !== null) throw new TypeError('Datos observados incompatibles con el respaldo')
+        string(row.notice, 'notice')
+        if (row.estimationBasis === 'no-observed-offer' && (row.baseDemand !== 0 || row.suggestedSections !== 0)) {
+          throw new TypeError('Un curso sin oferta observada debe conservar demanda y secciones en 0')
+        }
+      }
+      return
+    }
     object(row, ['courseId', 'eligible', 'retakeEligible', 'nonEligible', 'insufficient', 'baseDemand', 'targetCapacity', 'suggestedSections', 'reasons'], 'demandRow')
     resourceId(row.courseId)
     if (ids.has(row.courseId)) throw new TypeError('Curso duplicado en estimación')

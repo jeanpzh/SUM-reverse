@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { selectObservedOfferCourses } from '../planning-checkboxes.mjs'
 const routePattern = '**/propuestas/*/consejero'
 const open = async page => {
   if (await page.locator('#planning-toggle-chat').getAttribute('aria-expanded') === 'true') await page.locator('#planning-toggle-chat').click()
-  await page.getByRole('button', { name: /Seleccionar los .* cursos del catálogo/ }).click()
+  await selectObservedOfferCourses(page)
   const generated = page.waitForResponse(response => /\/propuestas$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST')
   await page.locator('#planning-tour-primary').click()
   const proposal = await (await generated).json()

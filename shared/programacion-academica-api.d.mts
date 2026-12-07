@@ -75,10 +75,12 @@ export function validateAcademicCatalog(value: unknown): asserts value is Academ
 export function validateAcademicProposal(value: unknown): asserts value is AcademicProposal
 export type AcademicAdjustment = { expectedVersion: number; sectionId: string; sessionIds: string[]; teacherId: string; day: number; startMinute: number; roomIds: string[] }
 export function validateAcademicAdjustment(value: unknown): asserts value is AcademicAdjustment
-export type AcademicDemandSourceId = 'existing-regular-v1' | 'independent-120-v1'
+export type AcademicDemandSourceId = 'existing-regular-v1' | 'independent-120-v1' | 'observed-aggregate-2026-2'
+export type AcademicDemandEstimationBasis = 'course-history' | 'cycle-average-fallback' | 'no-observed-offer'
 export type AcademicDemandRequest = { revision: string; sourceId: AcademicDemandSourceId; targetPeriod: '2027-I'; courses: Array<{ courseId: string; targetCapacity: number }> }
-export type AcademicDemandSource = { id: AcademicDemandSourceId; label: string; revision: string; kind: 'synthetic'; targetPeriod: '2027-I'; cutoffPeriod: '2026-1'; schoolId: 'SISTEMAS'; planId: 'SYN-SIS-PLAN'; populationSize: number; recordCount: number; duplicateRecords: number; reference: string; limitations: string[] }
-export type AcademicDemandEstimate = { revision: string; source: AcademicDemandSource; rows: Array<{ courseId: string; eligible: number; retakeEligible: number; nonEligible: number; insufficient: number; baseDemand: number; targetCapacity: number; suggestedSections: number; reasons: Array<{ category: 'non-eligible' | 'insufficient'; code: string; message: string; count: number }> }> }
+export type AcademicDemandSource = { id: AcademicDemandSourceId; label: string; revision: string; kind: 'synthetic'; evidenceClass?: 'observed' | 'local-only'; targetPeriod: '2027-I'; cutoffPeriod: '2026-1' | '2026-2'; schoolId: 'SISTEMAS'; planId: 'SYN-SIS-PLAN' | 'PLAN-2018'; populationSize: number; recordCount: number; duplicateRecords: number; reference: string; limitations: string[] }
+export type AcademicDemandEstimateRow = { courseId: string; eligible: number; retakeEligible: number; nonEligible: number; insufficient: number; baseDemand: number; targetCapacity: number; suggestedSections: number; reasons: Array<{ category: 'non-eligible' | 'insufficient'; code: string; message: string; count: number }>; estimationBasis?: AcademicDemandEstimationBasis; isFallback?: boolean; observedSections?: number | null; observedTotalCap?: number | null; notice?: string | null }
+export type AcademicDemandEstimate = { revision: string; source: AcademicDemandSource; rows: AcademicDemandEstimateRow[] }
 export function validateAcademicDemandRequest(value: unknown): asserts value is AcademicDemandRequest
 export function validateAcademicDemandEstimate(value: unknown): asserts value is AcademicDemandEstimate
 export type AcademicDraftState = 'draft' | 'ready-for-review' | 'in-review' | 'ready-for-approval' | 'approved' | 'published'

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { selectObservedOfferCourses } from './planning-checkboxes.mjs'
 if (process.env.SUM_REDESIGN_SYNTHETIC !== '1') throw new Error('Own synthetic stack required')
 const base = new URL(process.env.SUM_REDESIGN_BASE || 'http://127.0.0.1:5746')
 if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1' || base.pathname !== '/' || base.search || base.hash || base.username || base.password) throw new Error('Dedicated loopback origin required')
@@ -106,7 +107,7 @@ try {
     await page.getByRole('button',{name:'Cerrar asistente',exact:true}).click()
   })
   await check('advisor-shows-measured-impact-and-keeps-mutation-explicit', async () => {
-    await page.getByRole('button', { name: /Seleccionar los .* cursos del catálogo/ }).click()
+    await selectObservedOfferCourses(page)
     const pending = page.waitForResponse(response => /\/propuestas$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST')
     await page.locator('#planning-tour-primary').click()
     assert.equal((await pending).status(), 200)

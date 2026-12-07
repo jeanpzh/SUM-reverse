@@ -2,7 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { createDemoCatalog } from '../src/programacion-academica/demo-catalog.js'
 import { createDemandSources } from '../src/programacion-academica/demand-fixtures.js'
 import type { DemandLearner } from '../src/programacion-academica/demand-fixtures.js'
-import { estimateAcademicDemand } from '../src/programacion-academica/demand-estimator.js'
+import {
+  estimateAcademicDemand,
+  estimateAggregateDemandRow,
+  estimateCourseDemandFromEligibleRow,
+  estimateDemandFromEligibleRate,
+} from '../src/programacion-academica/demand-estimator.js'
+import { calculateRequiredSectionsWithRules, resolveCourseTargetCapacity } from '../src/programacion-academica/section-sizing.js'
+import {
+  NO_OBSERVED_OFFER_NOTICE_2026_2,
+  OBSERVED_AGGREGATE_2026_2_DATASET,
+  OBSERVED_AGGREGATE_2026_2_NO_OFFER_COURSE_IDS,
+  OBSERVED_AGGREGATE_2026_2_ROWS,
+  OBSERVED_AGGREGATE_2026_2_TOTAL_ENROLLMENTS,
+  OBSERVED_AGGREGATE_2026_2_TOTAL_OBSERVED_SECTIONS,
+  createObservedAggregateDataset,
+  validateObservedAggregateAgainstCatalog,
+} from '../../shared/academic-demand-aggregate-2026-2.mjs'
+import { THESIS_COURSE_IDS } from '../../shared/academic-planning-policy.mjs'
 
 const catalog = createDemoCatalog()
 const sources = createDemandSources(catalog)
@@ -162,6 +179,132 @@ describe('synthetic academic demand estimation', () => {
     expect(() => estimateAcademicDemand(catalog, sources, { ...request(), courses: [{ courseId: 'UNKNOWN', targetCapacity: 1 }] })).toThrow()
     expect(() => estimateAcademicDemand(catalog, sources, { ...request(), courses: [{ courseId: '20118104', targetCapacity: 0 }] })).toThrow()
     expect(() => estimateAcademicDemand(catalog, sources, { ...request(), courses: [{ courseId: '20118104', targetCapacity: Number.MAX_SAFE_INTEGER + 1 }] })).toThrow()
+  })
+})
+
+describe('observed-aggregate-2026-2 demand estimator and configurable section rules', () => {
+  it('validates that every observed and no-offer courseId exists in PA-DEMO catalog and rejects missing courses', () => {
+    expect(OBSERVED_AGGREGATE_2026_2_ROWS).toHaveLength(50)
+    expect(OBSERVED_AGGREGATE_2026_2_NO_OFFER_COURSE_IDS).toHaveLength(6)
+    expect(OBSERVED_AGGREGATE_2026_2_TOTAL_ENROLLMENTS).toBe(1320)
+    expect(OBSERVED_AGGREGATE_2026_2_TOTAL_OBSERVED_SECTIONS).toBe(123)
+    expect(() => validateObservedAggregateAgainstCatalog(catalog, OBSERVED_AGGREGATE_2026_2_DATASET)).not.toThrow()
+
+    const brokenDataset = createObservedAggregateDataset([
+      ...OBSERVED_AGGREGATE_2026_2_ROWS,
+      { courseId: 'NO-EXISTE-999', cycle: 1, enrolled: 5, observedSections: 1, observedTotalCap: 10 },
+    ], OBSERVED_AGGREGATE_2026_2_NO_OFFER_COURSE_IDS)
+    expect(() => validateObservedAggregateAgainstCatalog(catalog, brokenDataset)).toThrow(/NO-EXISTE-999/)
+  })
+
+  it('uses observed 2026-2 enrolled counts, thesis capacity 15, standard 45, and computes 72 sections across the catalog', () => {
+    const courses = catalog.courses.map((course) => ({
+      courseId: course.courseId,
+      targetCapacity: resolveCourseTargetCapacity(course.courseId),
+    }))
+    const estimate = estimateAcademicDemand(catalog, sources, {
+      revision: 'PA-DEMO-1',
+      sourceId: 'observed-aggregate-2026-2',
+      targetPeriod: '2027-I',
+      courses,
+    })
+
+    expect(estimate.source).toMatchObject({
+      id: 'observed-aggregate-2026-2',
+      kind: 'synthetic',
+      evidenceClass: 'observed',
+      cutoffPeriod: '2026-2',
+      planId: 'PLAN-2018',
+      populationSize: 0,
+      recordCount: 1320,
+      duplicateRecords: 0,
+    })
+    expect(estimate.source.limitations.some((item) => item.includes('plan 2023'))).toBe(true)
+
+    const byId = new Map(estimate.rows.map((item) => [item.courseId, item]))
+    // Thesis courses: 15 per group by default
+    for (const thesisId of THESIS_COURSE_IDS) {
+      expect(byId.get(thesisId)!.targetCapacity).toBe(15)
+    }
+    expect(byId.get('20118081')).toMatchObject({ baseDemand: 23, targetCapacity: 15, suggestedSections: 2, estimationBasis: 'course-history', isFallback: false })
+    expect(byId.get('20118091')).toMatchObject({ baseDemand: 52, targetCapacity: 15, suggestedSections: 4, estimationBasis: 'course-history', isFallback: false })
+    expect(byId.get('20118101')).toMatchObject({ baseDemand: 126, targetCapacity: 15, suggestedSections: 9, estimationBasis: 'course-history', isFallback: false })
+    expect(byId.get('20118104')).toMatchObject({ baseDemand: 106, targetCapacity: 45, suggestedSections: 3, estimationBasis: 'course-history', isFallback: false, observedSections: 3, observedTotalCap: 117 })
+
+    // Courses without observed offer: demand 0, sections 0, explicit notice
+    for (const noOfferId of OBSERVED_AGGREGATE_2026_2_NO_OFFER_COURSE_IDS) {
+      expect(byId.get(noOfferId)).toMatchObject({
+        baseDemand: 0,
+        suggestedSections: 0,
+        estimationBasis: 'no-observed-offer',
+        isFallback: false,
+        observedSections: null,
+        observedTotalCap: null,
+        notice: NO_OBSERVED_OFFER_NOTICE_2026_2,
+      })
+    }
+
+    const totalNewSections = estimate.rows.reduce((sum, item) => sum + item.suggestedSections, 0)
+    expect(totalNewSections).toBe(72)
+  })
+
+  it('uses explicit cycle-average fallback when a course lacks history and is not marked no-observed-offer', () => {
+    const fallbackRow = estimateAggregateDemandRow({ courseId: 'SYN-NEW-CYCLE-6', cycle: 6 }, 45, OBSERVED_AGGREGATE_2026_2_DATASET)
+    // Cycle 6 observed: [10, 6, 12, 4, 12, 11, 13] -> sum=68 / 7 = 9.714 -> round=10
+    expect(fallbackRow).toMatchObject({
+      courseId: 'SYN-NEW-CYCLE-6',
+      baseDemand: 10,
+      targetCapacity: 45,
+      suggestedSections: 1,
+      estimationBasis: 'cycle-average-fallback',
+      isFallback: true,
+      observedSections: null,
+      observedTotalCap: null,
+    })
+    expect(fallbackRow.notice).toMatch(/Respaldo por ciclo.*ciclo 6.*10/)
+
+    // When even the cycle has no observed courses, never invent demand
+    const emptyDataset = createObservedAggregateDataset(
+      [{ courseId: 'C1', cycle: 1, enrolled: 20, observedSections: 1, observedTotalCap: 45 }],
+      [],
+    )
+    const noCycleRow = estimateAggregateDemandRow({ courseId: 'C-NO-CYCLE', cycle: 9 }, 45, emptyDataset)
+    expect(noCycleRow).toMatchObject({
+      baseDemand: 0,
+      suggestedSections: 0,
+      estimationBasis: 'no-observed-offer',
+      isFallback: false,
+    })
+    expect(noCycleRow.notice).toContain(NO_OBSERVED_OFFER_NOTICE_2026_2)
+  })
+
+  it('handles demand 0, 1, exact capacity, and capacity + 1 boundaries with configurable section rules', () => {
+    expect(calculateRequiredSectionsWithRules({ courseId: '20118104', estimatedDemand: 0 })).toMatchObject({ targetCapacity: 45, requiredSections: 0 })
+    expect(calculateRequiredSectionsWithRules({ courseId: '20118104', estimatedDemand: 1 })).toMatchObject({ targetCapacity: 45, requiredSections: 1 })
+    expect(calculateRequiredSectionsWithRules({ courseId: '20118104', estimatedDemand: 45 })).toMatchObject({ targetCapacity: 45, requiredSections: 1 })
+    expect(calculateRequiredSectionsWithRules({ courseId: '20118104', estimatedDemand: 46 })).toMatchObject({ targetCapacity: 45, requiredSections: 2 })
+    expect(calculateRequiredSectionsWithRules({ courseId: '20118081', estimatedDemand: 15 })).toMatchObject({ targetCapacity: 15, requiredSections: 1 })
+    expect(calculateRequiredSectionsWithRules({ courseId: '20118081', estimatedDemand: 16 })).toMatchObject({ targetCapacity: 15, requiredSections: 2 })
+  })
+
+  it('prepares the eligible x historical choice rate model on top of learner eligibility rows', () => {
+    const learnerRow = row('independent-120-v1', 45)
+    expect(learnerRow.eligible).toBe(60)
+    const projected = estimateCourseDemandFromEligibleRow(learnerRow, 0.75)
+    expect(projected).toEqual({
+      courseId: '20118104',
+      model: 'eligible-x-choice-rate',
+      eligibleCount: 60,
+      historicalChoiceRate: 0.75,
+      rawDemand: 45,
+      estimatedDemand: 45,
+      targetCapacity: 45,
+      requiredSections: 1,
+    })
+    expect(estimateDemandFromEligibleRate({ courseId: '20118081', eligibleCount: 60, historicalChoiceRate: 0.5, targetCapacity: 15 })).toMatchObject({
+      estimatedDemand: 30,
+      requiredSections: 2,
+    })
   })
 })
 

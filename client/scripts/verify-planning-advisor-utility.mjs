@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
-import {setPlanningCheckbox} from './planning-checkboxes.mjs'
+import {clearCourseSelection,setPlanningCheckbox} from './planning-checkboxes.mjs'
 import {api,generate,response,json,save,resume,closeChat,nav} from './planning-audit/helpers.mjs'
 if(process.env.SUM_REDESIGN_SYNTHETIC!=='1')throw new Error('Owned synthetic stack required')
 const base=new URL(process.env.SUM_REDESIGN_BASE)
@@ -34,6 +34,7 @@ try{
   assert.ok(course,'Reviewed synthetic catalog needs a senior continuous block longer than the normal evening window')
   const pattern=course.planningPatterns.find(p=>p.weeklySessions.reduce((sum,s)=>sum+s.durationMinutes,0)>240)
   await nav(page,'preparacion','cursos')
+  await clearCourseSelection(page)
   await setPlanningCheckbox(page.getByRole('checkbox',{name:`Seleccionar ${course.courseId}`,exact:true}))
   await page.getByLabel(`Demanda ${course.courseId}`,{exact:true}).fill('1')
   await page.getByLabel(`Patrón ${course.courseId}`,{exact:true}).selectOption(pattern.id)

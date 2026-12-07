@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ACADEMIC_API, ACADEMIC_REVISION } from '../../../shared/programacion-academica-api.mjs'
-import { academicPlanningErrorMessage, adjustAcademicProposal, calculatePresentedSections, createAcademicProposal, estimateAcademicDemand, fetchAcademicCatalog, fetchAcademicDrafts, saveAcademicDraft, resumeAcademicDraft, submitAcademicTeacherReview, respondAcademicTeacherReview, formatAcademicInterval, isAcademicSchedulingEnabled, isAcademicSchedulingRoute, isLocalAcademicArea, academicSectionLabel, toAcademicScheduleEvents, aggregateAcademicBlocks, academicSectionCoverage, fetchAcademicReleasePreview, approveAcademicDraft, publishAcademicDraft, forkAcademicDraft, fetchAcademicPublications, fetchAcademicPublication, fetchCurrentAcademicPublication, createAcademicPlanningDefaults, filterAcademicResources, buildAcademicPlanningRequest } from './academicScheduling.ts'
+import { academicPlanningErrorMessage, adjustAcademicProposal, calculatePresentedSections, createAcademicProposal, estimateAcademicDemand, fetchAcademicCatalog, fetchAcademicDrafts, saveAcademicDraft, resumeAcademicDraft, submitAcademicTeacherReview, respondAcademicTeacherReview, formatAcademicInterval, isAcademicSchedulingEnabled, isAcademicSchedulingRoute, isLocalAcademicArea, academicSectionLabel, toAcademicScheduleEvents, aggregateAcademicBlocks, academicSectionCoverage, fetchAcademicReleasePreview, approveAcademicDraft, publishAcademicDraft, forkAcademicDraft, fetchAcademicPublications, fetchAcademicPublication, fetchCurrentAcademicPublication, createAcademicPlanningDefaults, filterAcademicResources, buildAcademicPlanningRequest, getPlanningDefaults, selectObservedOfferCourseIds, PLANNING_LIMITS } from './academicScheduling.ts'
 
 const catalog = {
   revision: ACADEMIC_REVISION,
@@ -34,20 +34,49 @@ const savedDraft = { id: draftId, version: 1, title: 'Propuesta sintética', sta
   createdAt: '2026-11-04T10:00:00.000Z', updatedAt: '2026-11-04T10:00:00.000Z', configuration: emptyWorkspace,
   demandBase: null, proposal: null }
 
-test('academic planning defaults cover both parity patterns and build a synthetic reference pool', () => {
+test('academic planning defaults use 2026-2 observed aggregate, thesis capacity 15, explicit no-offer and cycle fallback, while keeping legacy parity defaults available', () => {
   const source = { ...catalog,
-    courses: [{ ...catalog.courses[0], cycle: 1 }, { ...catalog.courses[0], courseId: 'CS102', cycle: 2 }],
-    referenceTeachers: [{ id: 'T-REF', name: 'Docente sintético', courseIds: ['CS101'] }],
+    courses: [
+      { ...catalog.courses[0], courseId: '20118104', cycle: 10 },
+      { ...catalog.courses[0], courseId: '20118101', cycle: 10 },
+      { ...catalog.courses[0], courseId: 'INO104', cycle: 1 },
+      { ...catalog.courses[0], courseId: 'CS101', cycle: 1 },
+      { ...catalog.courses[0], courseId: 'CS102', cycle: 2 },
+    ],
+    referenceTeachers: [{ id: 'T-REF', name: 'Docente sintético', courseIds: ['20118104'] }],
     referenceRooms: [{ id: 'R-REF', name: 'Aula sintética', capacity: 45, kind: 'classroom' as const, pavilion: 'AP' as const }],
   }
   const first = createAcademicPlanningDefaults(source, '2027-I')
-  assert.deepEqual(first.demands, { CS101: '180', CS102: '90' })
-  assert.deepEqual(first.capacities, { CS101: '45', CS102: '45' })
-  assert.deepEqual(createAcademicPlanningDefaults(source, '2026-II').demands, { CS101: '90', CS102: '180' })
+  assert.deepEqual(first.demands, { '20118104': '106', '20118101': '126', INO104: '0', CS101: '5', CS102: '9' })
+  assert.deepEqual(first.capacities, { '20118104': '45', '20118101': '15', INO104: '45', CS101: '45', CS102: '45' })
+  assert.equal(first.demandMeta['20118104'].estimationBasis, 'course-history')
+  assert.equal(first.demandMeta['20118104'].isFallback, false)
+  assert.equal(first.demandMeta.INO104.estimationBasis, 'no-observed-offer')
+  assert.equal(first.demandMeta.INO104.notice, 'Sin oferta observada en 2026-2 (plan 2018)')
+  assert.equal(first.demandMeta.CS101.estimationBasis, 'cycle-average-fallback')
+  assert.equal(first.demandMeta.CS101.isFallback, true)
+  assert.match(first.demandMeta.CS101.notice ?? '', /Respaldo por ciclo/)
+  assert.equal(first.demandDefaultsProvenance.sourceId, 'observed-aggregate-2026-2')
+  // Only observed 2026-2 offers with demand are proposed; no-offer and cycle-fallback courses stay unselected.
+  assert.deepEqual(first.observedOfferCourseIds, ['20118104', '20118101'])
+  assert.deepEqual(getPlanningDefaults(1, '2027-I'), { estimatedDemand: 180, targetCapacity: 45 })
+  assert.deepEqual(getPlanningDefaults(2, '2027-I'), { estimatedDemand: 90, targetCapacity: 45 })
   assert.equal(first.resources.teachers[0].facultyId, 'FISI')
   assert.equal(first.resources.teachers[0].qualificationSource, 'synthetic')
   assert.equal(first.resources.rooms.length, 1)
   assert.deepEqual(first.planningPolicy, { revision: 'FISI-PLANNING-1', period: '2027-I', allowAfternoon: false, allowSaturday: false })
+})
+
+test('observed offer selection skips missing metadata, zero demand and inferred fallbacks, and respects the course limit', () => {
+  const meta = (courseId: string, estimationBasis: 'course-history' | 'no-observed-offer' | 'cycle-average-fallback', baseDemand: number) =>
+    ({ courseId, estimationBasis, baseDemand, isFallback: estimationBasis === 'cycle-average-fallback', observedSections: null, observedTotalCap: null, notice: null })
+  assert.deepEqual(selectObservedOfferCourseIds([], {}), [])
+  assert.deepEqual(selectObservedOfferCourseIds([{ courseId: 'A' }, { courseId: 'B' }, { courseId: 'C' }, { courseId: 'D' }, { courseId: 'E' }], {
+    A: meta('A', 'course-history', 10), B: meta('B', 'course-history', 0), C: meta('C', 'no-observed-offer', 0), D: meta('D', 'cycle-average-fallback', 30),
+  }), ['A'])
+  const many = Array.from({ length: PLANNING_LIMITS.courses + 5 }, (_, index) => ({ courseId: `C${index}` }))
+  const manyMeta = Object.fromEntries(many.map(({ courseId }) => [courseId, meta(courseId, 'course-history', 5)]))
+  assert.equal(selectObservedOfferCourseIds(many, manyMeta).length, PLANNING_LIMITS.courses)
 })
 
 test('academic API distinguishes a non-JSON gateway failure from malformed success and validates error envelopes', async () => {

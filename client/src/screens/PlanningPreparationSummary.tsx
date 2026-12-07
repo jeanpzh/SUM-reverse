@@ -10,8 +10,8 @@ export interface PlanningPreparationSummaryProps {
   teachers: number
   rooms: number
   offerReady: boolean
-  catalogCourseCount: number
-  onSelectAllCourses: () => void
+  observedOfferCourseCount: number
+  onSelectObservedOfferCourses: () => void
   selectionDisabled: boolean
   invalidOfferNote?: string
   children: ReactNode
@@ -24,8 +24,8 @@ export function PlanningPreparationSummary({
   teachers,
   rooms,
   offerReady,
-  catalogCourseCount,
-  onSelectAllCourses,
+  observedOfferCourseCount,
+  onSelectObservedOfferCourses,
   selectionDisabled,
   invalidOfferNote,
   children,
@@ -42,7 +42,7 @@ export function PlanningPreparationSummary({
       ready: selectedCourses > 0,
       action: 'Revisar cursos',
       view: 'cursos',
-      inlineSelectAll: selectedCourses === 0 && catalogCourseCount > 0,
+      inlineSelectAll: selectedCourses === 0 && observedOfferCourseCount > 0,
     },
     {
       text: selectedCourses === 0
@@ -69,8 +69,8 @@ export function PlanningPreparationSummary({
             {row.ready ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
             <span>{row.text}</span>
             {row.inlineSelectAll && (
-              <Button type="button" variant="outline" size="sm" disabled={selectionDisabled} onClick={onSelectAllCourses}>
-                Seleccionar los {catalogCourseCount} cursos del catálogo
+              <Button type="button" variant="outline" size="sm" disabled={selectionDisabled} onClick={onSelectObservedOfferCourses}>
+                Seleccionar los {observedOfferCourseCount} cursos con demanda observada
               </Button>
             )}
             {row.action && row.view && <Button asChild variant="link" size="sm">

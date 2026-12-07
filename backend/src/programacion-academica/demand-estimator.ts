@@ -1,7 +1,25 @@
 import { ACADEMIC_REVISION, validateAcademicDemandEstimate, validateAcademicDemandRequest } from '../../../shared/programacion-academica-api.mjs'
-import type { AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicDemandSourceId } from '../../../shared/programacion-academica-api.mjs'
-import { calculateRequiredSections } from './section-sizing.js'
+import type { AcademicCatalog, AcademicDemandEstimate, AcademicDemandEstimateRow, AcademicDemandRequest, AcademicDemandSourceId } from '../../../shared/programacion-academica-api.mjs'
+import {
+  DEFAULT_SECTION_OPENING_RULES,
+  estimateDemandFromEligibleRate,
+} from '../../../shared/academic-planning-policy.mjs'
+import type {
+  EligibleChoiceRateEstimate,
+  EligibleChoiceRateInput,
+  EligibleChoiceRateRounding,
+  SectionOpeningRules,
+} from '../../../shared/academic-planning-policy.mjs'
+import {
+  OBSERVED_AGGREGATE_2026_2_DATASET,
+  resolveObservedAggregateCourseDemand,
+} from '../../../shared/academic-demand-aggregate-2026-2.mjs'
+import type { ObservedAggregateDataset } from '../../../shared/academic-demand-aggregate-2026-2.mjs'
+import { calculateRequiredSections, calculateRequiredSectionsWithRules } from './section-sizing.js'
 import type { DemandLearner, DemandRecord, DemandSourceData } from './demand-fixtures.js'
+
+export { estimateDemandFromEligibleRate }
+export type { EligibleChoiceRateEstimate, EligibleChoiceRateInput, EligibleChoiceRateRounding }
 
 const cutoffPeriod = '2026-1'
 const messages: Record<string, string> = {
@@ -155,6 +173,56 @@ function groupedReasons(counts: Map<string, number>, category: 'non-eligible' | 
   }))
 }
 
+export function estimateAggregateDemandRow(
+  course: { courseId: string; cycle?: number },
+  targetCapacity?: number,
+  dataset: ObservedAggregateDataset = OBSERVED_AGGREGATE_2026_2_DATASET,
+  rules: SectionOpeningRules = DEFAULT_SECTION_OPENING_RULES,
+): AcademicDemandEstimateRow {
+  const resolved = resolveObservedAggregateCourseDemand(course, dataset)
+  const sectionEstimate = calculateRequiredSectionsWithRules(
+    {
+      courseId: course.courseId,
+      estimatedDemand: resolved.baseDemand,
+      ...(targetCapacity !== undefined ? { targetCapacity } : {}),
+    },
+    rules,
+  )
+  return {
+    courseId: course.courseId,
+    eligible: 0,
+    retakeEligible: 0,
+    nonEligible: 0,
+    insufficient: 0,
+    baseDemand: resolved.baseDemand,
+    targetCapacity: sectionEstimate.targetCapacity,
+    suggestedSections: sectionEstimate.requiredSections,
+    reasons: [],
+    estimationBasis: resolved.estimationBasis,
+    isFallback: resolved.isFallback,
+    observedSections: resolved.observedSections,
+    observedTotalCap: resolved.observedTotalCap,
+    notice: resolved.notice,
+  }
+}
+
+export function estimateCourseDemandFromEligibleRow(
+  row: Pick<AcademicDemandEstimateRow, 'courseId' | 'eligible' | 'targetCapacity'>,
+  historicalChoiceRate: number,
+  options?: { rounding?: EligibleChoiceRateRounding; rules?: SectionOpeningRules },
+): EligibleChoiceRateEstimate {
+  return estimateDemandFromEligibleRate(
+    {
+      courseId: row.courseId,
+      eligibleCount: row.eligible,
+      historicalChoiceRate,
+      targetCapacity: row.targetCapacity,
+      ...(options?.rounding !== undefined ? { rounding: options.rounding } : {}),
+    },
+    options?.rules ?? DEFAULT_SECTION_OPENING_RULES,
+  )
+}
+
 export function estimateAcademicDemand(catalog: AcademicCatalog, sources: Map<AcademicDemandSourceId, DemandSourceData>, value: unknown): AcademicDemandEstimate {
   let request: AcademicDemandRequest
   try {
@@ -164,10 +232,18 @@ export function estimateAcademicDemand(catalog: AcademicCatalog, sources: Map<Ac
     throw new TypeError(error instanceof Error ? error.message : 'Solicitud de demanda inválida')
   }
   if (request.revision !== ACADEMIC_REVISION) throw Object.assign(new Error('La revisión de catálogo ya no está vigente'), { status: 409 })
-  const courseIds = new Set(catalog.courses.map((course) => course.courseId))
-  if (request.courses.some((course) => !courseIds.has(course.courseId))) throw new TypeError('La solicitud incluye cursos desconocidos')
+  const coursesById = new Map(catalog.courses.map((course) => [course.courseId, course]))
+  if (request.courses.some((course) => !coursesById.has(course.courseId))) throw new TypeError('La solicitud incluye cursos desconocidos')
   const source = sources.get(request.sourceId)
   if (!source) throw new TypeError('Fuente sintética desconocida')
+  if (source.aggregate !== undefined) {
+    const rows = request.courses.map(({ courseId, targetCapacity }) =>
+      estimateAggregateDemandRow(coursesById.get(courseId)!, targetCapacity, source.aggregate!),
+    )
+    const result: AcademicDemandEstimate = { revision: ACADEMIC_REVISION, source: structuredClone(source.metadata), rows }
+    validateAcademicDemandEstimate(result)
+    return result
+  }
   if (source.records.length > 1000 || source.metadata.populationSize > 1000
     || source.records.some((record) => !record || !record.learner || typeof record.recordId !== 'string')) {
     throw new TypeError('La proyección sintética de demanda excede sus límites o está mal formada')

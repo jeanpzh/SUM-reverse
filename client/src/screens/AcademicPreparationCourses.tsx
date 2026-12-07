@@ -7,8 +7,8 @@ import { NativeSelect } from '../components/ui/NativeSelect'
 import { Label } from '../components/ui/Label'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../components/ui/Table'
 import { Fragment, useId, useMemo, useState } from 'react'
-import type { AcademicCatalog, AcademicDemandEstimate, AcademicProposal, PlanningPeriod } from '../data/academicScheduling.ts'
-import { formatAcademicInterval, PLANNING_LIMITS } from '../data/academicScheduling.ts'
+import type { AcademicCatalog, AcademicDemandEstimate, AcademicDemandSourceId, AcademicProposal, PlanningPeriod, ResolvedAggregateCourseDemand } from '../data/academicScheduling.ts'
+import { formatAcademicInterval, OBSERVED_AGGREGATE_2026_2_LABEL, PLANNING_LIMITS } from '../data/academicScheduling.ts'
 import {
   applyBulkChanges,
   buildBulkChangePreview,
@@ -42,6 +42,7 @@ export interface AcademicPreparationCoursesProps {
   onSelectCourses: (courseIds: string[]) => void
   demands: Record<string, string>
   capacities: Record<string, string>
+  demandDefaultsMeta?: Record<string, ResolvedAggregateCourseDemand>
   patterns: Record<string, string>
   deliveryModes: Record<string, 'continuous' | 'split'>
   onUpdateDemand: (courseId: string, value: string) => void
@@ -51,8 +52,8 @@ export interface AcademicPreparationCoursesProps {
   onApplyBulkChanges: (newDemands: Record<string, string>, newCapacities: Record<string, string>) => void
   proposal: AcademicProposal | null
   isLocked?: boolean
-  demandSourceId: 'existing-regular-v1' | 'independent-120-v1'
-  onChangeDemandSource: (id: 'existing-regular-v1' | 'independent-120-v1') => void
+  demandSourceId: AcademicDemandSourceId
+  onChangeDemandSource: (id: AcademicDemandSourceId) => void
   demandEstimate: AcademicDemandEstimate | null
   demandLoading: boolean
   demandError: string | null
@@ -74,6 +75,7 @@ export function AcademicPreparationCourses({
   onSelectCourses,
   demands,
   capacities,
+  demandDefaultsMeta,
   patterns,
   deliveryModes,
   onUpdateDemand,
@@ -219,6 +221,12 @@ export function AcademicPreparationCourses({
         {!selectedCourses.includes(inspectedCourse.courseId) && (
           <p className="academic-preparation__inspector-warning" role="note">
             Curso no incluido en la propuesta. Marca su casilla para habilitar sus opciones de configuración.
+          </p>
+        )}
+
+        {demandDefaultsMeta?.[inspectedCourse.courseId]?.notice && (
+          <p className="academic-preparation__inspector-warning" role="note">
+            {demandDefaultsMeta[inspectedCourse.courseId].notice}
           </p>
         )}
 
@@ -422,6 +430,9 @@ export function AcademicPreparationCourses({
           <p className="academic-preparation__counters" role="status" aria-label="Contadores de preparación" title={catalog.revision}>
             <span><span data-testid="count-catalog">{counts.totalCatalog}</span> en catálogo · <span data-testid="count-included">{counts.totalIncluded}</span> incluidos · <span data-testid="count-visible">{counts.totalVisible}</span> visibles · máximo {PLANNING_LIMITS.courses}</span>
           </p>
+          <p className="academic-preparation__provenance" role="note">
+            <strong>Demanda inicial por defecto:</strong> {OBSERVED_AGGREGATE_2026_2_LABEL}. Capacidad por defecto: tesis 15, resto 45.
+          </p>
 
           {/* Workbench: Table + Single Inspector */}
           <div className="academic-preparation__workbench">
@@ -477,8 +488,12 @@ export function AcademicPreparationCourses({
                           const demandVal = demands[course.courseId] ?? ''
                           const capVal = capacities[course.courseId] ?? ''
                           const demandRow = demandEstimate?.rows.find((row) => row.courseId === course.courseId)
+                          const defaultMeta = demandDefaultsMeta?.[course.courseId]
+                          const courseNoticeBasis = demandRow?.estimationBasis ?? defaultMeta?.estimationBasis
+                          const courseNoticeText = demandRow?.notice ?? defaultMeta?.notice ?? null
                           const dNum = Number(demandVal)
                           const cNum = Number(capVal)
+                          const zeroDemandSelected = isSelected && demandVal.trim() !== '' && dNum === 0
                           const computedSections =
                             proposal?.status === 'invalid-input'
                               ? 'Entrada inválida'
@@ -525,17 +540,34 @@ export function AcademicPreparationCourses({
                                   <span className="academic-preparation__course-code">
                                     {course.courseId}
                                   </span>
+                                  {courseNoticeBasis === 'no-observed-offer' && (
+                                    <Badge variant="outline" className="academic-preparation__course-notice">
+                                      Sin oferta observada en 2026-2 (plan 2018)
+                                    </Badge>
+                                  )}
+                                  {zeroDemandSelected && (
+                                    <Badge variant="destructive" className="academic-preparation__course-notice academic-preparation__course-notice--blocking" id={`preparation-zero-demand-${course.courseId}`}>
+                                      Demanda 0: ingresa la demanda o desmarca el curso
+                                    </Badge>
+                                  )}
+                                  {courseNoticeBasis === 'cycle-average-fallback' && (
+                                    <Badge variant="outline" className="academic-preparation__course-notice academic-preparation__course-notice--fallback" title={courseNoticeText ?? undefined}>
+                                      Respaldo por ciclo
+                                    </Badge>
+                                  )}
                                 </div>
                               </TableCell>
                               <TableCell className="academic-preparation__td-demand">
                                 <Input
                                   type="number"
-                                  min="0"
+                                  min="1"
                                   step="1"
                                   inputMode="numeric"
                                   value={demandVal}
                                   disabled={isLocked || !isSelected}
                                   aria-label={`Demanda ${course.courseId}`}
+                                  aria-invalid={zeroDemandSelected || undefined}
+                                  aria-describedby={zeroDemandSelected ? `preparation-zero-demand-${course.courseId}` : undefined}
                                   onChange={(e) => onUpdateDemand(course.courseId, e.currentTarget.value)}
                                   onFocus={() => setInspectedCourseId(course.courseId)}
                                   className="academic-preparation__num-input"

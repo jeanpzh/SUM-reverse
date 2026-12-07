@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { OBSERVED_AGGREGATE_2026_2_DATASET } from '../../shared/academic-demand-aggregate-2026-2.mjs'
+import { selectObservedOfferCourses, waitForPlanningCatalog } from './planning-checkboxes.mjs'
 
 if (process.env.SUM_REDESIGN_SYNTHETIC !== '1') throw new Error('Fresh explicitly synthetic stack required: SUM_REDESIGN_SYNTHETIC=1')
 const base = new URL(process.env.SUM_REDESIGN_BASE || 'http://127.0.0.1:5436')
@@ -73,7 +75,7 @@ let saved
 try {
   await check('light-default-catalog-checklist-and-header', async () => {
     await go()
-    await page.getByRole('button', {name: /Seleccionar los .* cursos del catálogo/}).waitFor({timeout:45000})
+    await waitForPlanningCatalog(page)
     assert.equal(await page.locator('.planning-root').getAttribute('data-theme'), 'light')
     assert.equal(await page.locator('#planning-tour-proposal').isVisible(), true)
     assert.equal(await page.locator('#planning-tour-primary').isVisible(), true)
@@ -93,11 +95,12 @@ try {
       await capture(`theme-${theme}-1440`)
     }
   })
-  await check('select-all-courses-and-preparation-table-layout', async () => {
-    await page.getByRole('button', {name:/Seleccionar los .* cursos del catálogo/}).click()
+  await check('observed-offer-courses-and-preparation-table-layout', async () => {
+    await selectObservedOfferCourses(page)
     const catalog = await (await context.request.get(`${base.origin}/api/local/programacion-academica/v1/catalogo`)).json()
     await navTo('preparacion', 'cursos')
-    assert.equal(Number(await page.getByTestId('count-included').innerText()), catalog.courses.length)
+    const observedOffer = catalog.courses.filter((course) => (OBSERVED_AGGREGATE_2026_2_DATASET.rowsByCourse.get(course.courseId)?.enrolled ?? 0) > 0).length
+    assert.equal(Number(await page.getByTestId('count-included').innerText()), observedOffer)
     const table = page.getByRole('region', {name:'Tabla de cursos para planificación'})
     const box = await table.boundingBox()
     const content = await page.locator('.planning-workspace__content').boundingBox()

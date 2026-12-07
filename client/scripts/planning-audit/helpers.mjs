@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { setPlanningCheckbox } from '../planning-checkboxes.mjs'
+import { clearCourseSelection, selectObservedOfferCourses, setPlanningCheckbox } from '../planning-checkboxes.mjs'
 export const route = '/local/programacion-academica'
 export const api = '/api/local/programacion-academica/v1'
 export async function closeChat(page) {
@@ -31,6 +31,7 @@ export async function singleCourse(page, base) {
   const course = catalog.courses.find(c => c.planningPatterns?.some(p => p.weeklySessions.length > 0) && catalog.teachers.some(t => t.courseIds.includes(c.courseId)) && catalog.rooms.some(r => r.capacity >= c.targetCapacity))
   assert.ok(course)
   await nav(page, 'preparacion', 'cursos')
+  await clearCourseSelection(page)
   await setPlanningCheckbox(page.getByRole('checkbox', {name:`Seleccionar ${course.courseId}`,exact:true}))
   await page.getByLabel(`Demanda ${course.courseId}`,{exact:true}).fill('1')
   return course
@@ -38,7 +39,7 @@ export async function singleCourse(page, base) {
 export async function generate(page, all = false) {
   await closeChat(page)
   await nav(page, 'preparacion', 'resumen')
-  if (all) await page.getByRole('button',{name:/Seleccionar los .* cursos del catálogo/}).click()
+  if (all) await selectObservedOfferCourses(page)
   const pending = response(page, '/propuestas')
   await page.locator('#planning-tour-primary').click()
   const proposal = await json(await pending)
