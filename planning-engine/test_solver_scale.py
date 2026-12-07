@@ -121,13 +121,19 @@ def test_observed_demand_2026_2_coverage(observed_demand_request, extend_windows
             if teacher.id in ordinary_teacher_ids:
                 teacher.maxWeeklyMinutes = 12 * 60
 
+    started = time.perf_counter()
     result = solve_academic_schedule(request)
+    solve_ms = (time.perf_counter() - started) * 1_000
 
     assert (len(request.courses), len(request.sections), len(request.requirements)) == (50, 121, 232)
     assert_hard_constraints(request, result)
     assigned_ids = {assignment.id for assignment in result.assignments}
     incomplete_section_ids = {item.sectionId for item in request.requirements if item.id not in assigned_ids}
-    assert len(request.sections) - len(incomplete_section_ids) == complete_sections
+    covered_sections = len(request.sections) - len(incomplete_section_ids)
+    print(f'2026-2 afternoon_and_saturday={extend_windows} ordinary_12h={raise_ordinary_load}: '
+          f'{covered_sections}/{len(request.sections)} complete sections, '
+          f'{len(result.assignments)}/{len(request.requirements)} assigned components, solve={solve_ms:.2f} ms')
+    assert covered_sections == complete_sections
 
 
 def test_scale_useful_within_advisor_budget(scale_request):

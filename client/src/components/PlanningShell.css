@@ -191,15 +191,6 @@
   box-sizing: inherit;
 }
 
-/* Layout shell structure */
-.planning-sidebar__provenance {
-  margin: 0;
-  padding: 8px;
-  font-size: var(--planning-text-xs);
-  line-height: 16px;
-  color: var(--planning-muted);
-}
-
 .planning-root [data-slot='sidebar-group-label'] {
   color: var(--planning-muted);
   font-weight: 700;

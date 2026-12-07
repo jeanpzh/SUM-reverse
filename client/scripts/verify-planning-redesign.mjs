@@ -7,6 +7,7 @@ const setTheme = async (page, item) => {
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { OBSERVED_AGGREGATE_2026_2_DATASET } from '../../shared/academic-demand-aggregate-2026-2.mjs'
 import { selectObservedOfferCourses, waitForPlanningCatalog } from './planning-checkboxes.mjs'
@@ -15,6 +16,8 @@ if (process.env.SUM_REDESIGN_SYNTHETIC !== '1') throw new Error('Fresh explicitl
 const base = new URL(process.env.SUM_REDESIGN_BASE || 'http://127.0.0.1:5436')
 if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1' || base.pathname !== '/' || base.search || base.hash || base.username || base.password) throw new Error('Dedicated loopback origin required')
 const evidence = resolve(process.env.SUM_REDESIGN_EVIDENCE || '../evidence/local/planning-redesign-2026-11-10')
+const commitSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+const trackedTreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim()
 await mkdir(evidence, { recursive: true })
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 1024 } })
@@ -38,6 +41,8 @@ const check = async (id, run) => {
   catch (error) { results.push({ id, passed: false, error: error.message }); throw error }
 }
 const capture = (name) => page.screenshot({ path: resolve(evidence, `${name}.png`), fullPage: false })
+const syntheticBadge = page.locator('.planning-scope-header')
+  .getByText('Entorno sintético', { exact: true })
 const route = '/local/programacion-academica'
 const go = async (search = '') => {
   await page.goto(`${base.origin}${route}${search}`, { waitUntil: 'networkidle' })
@@ -95,6 +100,27 @@ try {
       await capture(`theme-${theme}-1440`)
     }
   })
+  await check('synthetic-environment-badge-follows-catalog-provenance', async () => {
+    await syntheticBadge.waitFor()
+    const url = '**/programacion-academica/v1/catalogo'
+    const unmarkedCatalog = async route => {
+      const response = await route.fetch()
+      const catalog = await response.json()
+      assert.equal(catalog.source.synthetic, true)
+      catalog.source.synthetic = false
+      await route.fulfill({ response, json: catalog })
+    }
+    await page.route(url, unmarkedCatalog)
+    try {
+      await go()
+      await waitForPlanningCatalog(page)
+      assert.equal(await syntheticBadge.count(), 0)
+    } finally {
+      await page.unroute(url, unmarkedCatalog)
+    }
+    await go()
+    await syntheticBadge.waitFor()
+  })
   await check('observed-offer-courses-and-preparation-table-layout', async () => {
     await selectObservedOfferCourses(page)
     const catalog = await (await context.request.get(`${base.origin}/api/local/programacion-academica/v1/catalogo`)).json()
@@ -147,6 +173,16 @@ try {
     assert.match(await detail.locator('.planning-inspector__pending-list').innerText(), /Componente \d.*\nSin franja disponible/s)
     await detail.getByRole('heading', { name: 'Opciones para evaluar' }).waitFor()
     assert.match(await detail.innerText(), /Evaluar si una excepción de franja/)
+    assert.equal(await syntheticBadge.isVisible(), true)
+    await page.screenshot({
+      path: resolve(evidence, 'cap-inspector-causa.png'),
+      style: `
+        .planning-sections__row:not(.planning-sections__row--pending) .planning-sections__cell-teacher,
+        .planning-inspector__block-facts > div:first-child dd,
+        .planning-inspector__section--pending .planning-inspector__constraints-list li:last-child > strong,
+        .planning-inspector__avail-title { filter: blur(8px); }
+      `,
+    })
     await detail.getByRole('button', { name: 'Cerrar inspector', exact: true }).click()
     const before = requests.filter(({method,path}) => method === 'POST' && /\/propuestas$/.test(path)).length
     await page.getByRole('button',{name:'Reintentar búsqueda',exact:true}).click()
@@ -228,6 +264,7 @@ try {
         if (width < 1024) await page.locator('[data-slot=sidebar-trigger]').click()
         await navTo(stage,view)
         await overflow()
+        assert.equal(await syntheticBadge.isVisible(), true)
         if (view === 'recursos') {
           await page.getByRole('tab',{name:/Aulas y laboratorios/}).click()
           await overflow()
@@ -247,7 +284,7 @@ try {
   console.error(JSON.stringify({url:page.url(),alerts:await page.locator('[role=alert]').allTextContents(),responses:responses.slice(-12)}))
   process.exitCode = 1
 } finally {
-  await writeFile(resolve(evidence,'acceptance.json'), JSON.stringify({source:'Dedicated stack: built-in entirely synthetic academic seed, fresh /tmp draft store, extractive local normative corpus, disabled LLM',base:base.origin,results,errors,external,requests,responses,savedDraftId:saved?.draft?.id || saved?.id || null},null,2))
+  await writeFile(resolve(evidence,'acceptance.json'), JSON.stringify({source:'Dedicated stack: built-in entirely synthetic academic seed, fresh /tmp draft store, extractive local normative corpus, disabled LLM',commitSha,trackedTreeClean,base:base.origin,results,errors,external,requests,responses,savedDraftId:saved?.draft?.id || saved?.id || null},null,2))
   await browser.close()
   console.log(`${results.filter((row)=>row.passed).length}/${results.length} passed; evidence: ${evidence}`)
 }

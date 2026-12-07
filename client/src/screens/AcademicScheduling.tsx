@@ -343,6 +343,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
     {confirmElement}
     <PlanningScopeHeader
       title={pageTitle}
+      synthetic={catalog?.source?.synthetic === true}
       nextAction={nextAction}
       tertiaryAction={currentStage === 'horario' && proposal ? <Button type="button" variant="link" disabled={lockedDraft || draftBusy} onClick={() => void retrySearch()}>Reintentar búsqueda</Button> : null}
       draftState={view.displayedDraftState}

@@ -45,7 +45,7 @@ export function readAcademicCohortScope(value: { schoolId?: unknown; planId?: un
 export type AcademicHistory = { sections: Array<{ sectionId: string; capacity: number; sessions: Array<AcademicInterval & { room: string; teacherId: string; teacherName?: string; type: string }> }> }
 export type AcademicCatalog = {
   revision: string
-  source?: { kind: string; reference: string; sourcePeriod: string; planningPeriod: string; assumptions: string }
+  source?: { kind: string; reference: string; sourcePeriod: string; planningPeriod: string; assumptions: string; synthetic?: boolean }
   referenceTeachers?: Array<{ id: string; name: string; courseIds: string[] }>
   referenceRooms?: Array<{ id: string; name: string; capacity: number; kind: 'classroom' | 'laboratory'; pavilion: 'AP' | 'NP' }>
   courses: Array<AcademicCohortScope & { courseId: string; name: string; estimatedDemand: number; targetCapacity: number; weeklySessions: AcademicWeeklySession[]; cycle?: number; credits?: number; history?: AcademicHistory; planningPatterns?: Array<{ id: string; label: string; weeklySessions: AcademicWeeklySession[] }> }>

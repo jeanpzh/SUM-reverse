@@ -98,6 +98,43 @@ export const chatScenarios = [
     assert.equal(await messages(page, 'user').count(), 1)
     assert.equal(count, 1)
   }],
+  ['chat-mouse-double-click-keeps-turn-and-deliberate-stop', async ({ page }) => {
+    let count = 0
+    let releaseFirst
+    const firstTurn = new Promise(resolve => { releaseFirst = resolve })
+    let captureSecond
+    const secondTurn = new Promise(resolve => { captureSecond = resolve })
+    await page.route(endpoint, async route => {
+      count++
+      if (count === 1) {
+        await firstTurn
+        await route.continue()
+      } else {
+        captureSecond(route)
+      }
+    })
+    await input(page).fill('Consulta sintética enviada con doble clic')
+    try {
+      await send(page).dblclick({ delay: 100 })
+      assert.equal(await stop(page).isVisible(), true, 'El doble clic conserva el turno pendiente')
+    } finally {
+      releaseFirst()
+    }
+    await answers(page).waitFor()
+    assert.equal(await messages(page, 'user').count(), 1)
+    assert.equal(count, 1)
+
+    await input(page).fill('Segunda consulta sintética para detener')
+    await Promise.all([
+      page.waitForRequest(request => new URL(request.url()).pathname.endsWith(assistantTurnEndpoint)),
+      input(page).press('Enter'),
+    ])
+    const heldSecond = await secondTurn
+    await stop(page).click()
+    await assistantDialog(page).getByText('Consulta detenida', { exact: true }).waitFor()
+    await heldSecond.abort().catch(() => {})
+    assert.equal(count, 2)
+  }],
   ['chat-http-error-recovers-on-retry', async ({ page }) => {
     let count = 0
     await page.route(endpoint, async route => {

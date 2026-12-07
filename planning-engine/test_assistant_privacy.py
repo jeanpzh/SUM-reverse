@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from advisor import build_deterministic_analysis
 from assistant.privacy import build_privacy_gate, fold
 from test_assistant_tools import HERRERA, MENDOZA, QUISPE_DRAFT, QUISPE_REF, synthetic_proposal
@@ -125,3 +127,36 @@ def test_catalogue_codes_survive_dni_filter_but_unknown_8_digits_do_not():
     args = gate.pseudonymize_value({"courseId": "20118067", "note": "llamar al 45871236"})
     assert args["courseId"] == "20118067"
     assert args["note"] == "llamar al [DNI]"
+
+
+def test_mixed_free_text_documents_privacy_coverage():
+    from assistant.privacy import AssistantPrivacyGate, redact_contact_pii
+
+    gate = AssistantPrivacyGate({HERRERA: "Ana Herrera Salas"}, known_codes={"20118067"})
+    raw = ("Ana Herrera Salas y Aurora Ficticia, diagnóstico médico: migraña crónica; "
+           "vive en Av. Inventada 123, aurora@example.invalid, +51 987 654 321, DNI 45871236. "
+           "Curso 20118067, sección 3, turno de 12 h en 2026.")
+    contact_only = redact_contact_pii(raw, frozenset({"20118067"}))
+    assert "migraña crónica" in contact_only and "Ana Herrera Salas" in contact_only
+    assert "[CORREO], [TELEFONO], DNI [DNI]" in contact_only
+    expected = ("DOCENTE_001 y Aurora Ficticia, [SALUD]; vive en Av. Inventada 123, "
+                "[CORREO], [TELEFONO], DNI [DNI]. Curso 20118067, sección 3, turno de 12 h en 2026.")
+    assert gate.pseudonymize_text(raw) == expected
+    assert gate.sanitize({"note": raw}) == {"note": expected}
+
+
+@pytest.mark.parametrize("text", [
+    "diagnosticada con migraña crónica",
+    "Condición médica: asma",
+    "MOTIVO DE SALUD: tratamiento médico",
+])
+def test_health_redaction_is_configurable_without_disabling_contact_filter(text):
+    raw = f"{text}; contacto salud@example.invalid. Diagnóstico: faltan 3 secciones, 12 h."
+    ending = "; contacto [CORREO]. Diagnóstico: faltan 3 secciones, 12 h."
+    assert build_privacy_gate(None).pseudonymize_text(raw) == "[SALUD]" + ending
+    assert build_privacy_gate(None, redact_health=False).pseudonymize_text(raw) == text + ending
+
+
+def test_implicit_health_and_unrecognized_contact_formats_are_outside_pattern_coverage():
+    raw = "Aurora Ficticia tiene asma, vive en Av. Inventada 123 y atiende al (01) 555-0140."
+    assert build_privacy_gate(None).pseudonymize_text(raw) == raw

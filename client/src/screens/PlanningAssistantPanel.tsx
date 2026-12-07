@@ -991,6 +991,9 @@ export function PlanningAssistantPanel({
           />
           <PromptInputSubmit
             size="sm"
+            onClickCapture={(event) => {
+              if (loading && event.detail > 1) event.stopPropagation()
+            }}
             labels={{
               send: 'Enviar consulta',
               stop: 'Detener análisis',

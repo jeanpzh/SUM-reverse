@@ -364,6 +364,16 @@ test('catalog accepts optional synthetic reference identities while rejecting ma
   await assert.rejects(fetchAcademicCatalog(async () => new Response(JSON.stringify(invalid), { status: 200 }),), /durationMinutes: entero inválido/)
 })
 
+test('catalog provenance preserves explicit flags and rejects an ambiguous value', async () => {
+  const source = { kind: 'referencia', reference: 'local-fixture', sourcePeriod: 'unknown',
+    planningPeriod: 'local prototype', assumptions: 'Procedencia de prueba.' }
+  const fetchWithSource = (synthetic: unknown): typeof fetch => async () => Response.json({ ...catalog, source: { ...source, synthetic } })
+  for (const flag of [true, false, undefined]) {
+    assert.equal((await fetchAcademicCatalog(fetchWithSource(flag))).source?.synthetic, flag)
+  }
+  await assert.rejects(fetchAcademicCatalog(fetchWithSource('false')), /source\.synthetic/)
+})
+
 test('proposal includes deep-cloned editable resources and validates resource names, ids, limits and intervals', async () => {
   const resources = {
     teachers: [{ id: 'REF-1', name: 'Docente de referencia sintético', courseIds: ['CS101', 'CS202'], maxWeeklyMinutes: 600,

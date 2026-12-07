@@ -14,16 +14,18 @@ _FORBIDDEN_PROSE_RE = re.compile(
 _ARTICLE_ALIAS_RE = re.compile(r'\b(?:[Ee]l|[Ll]a)\s+(?=DOCENTE_\d+\b)')
 _NUMBER_RE = re.compile(r'(?<!\w)[−-]?\d+(?:[.,]\d+)?(?!\w)')
 _UNSUPPORTED_PHRASES_RE = re.compile(r'\b(?:h/a[ñn]o|horas?\s*(?:por|/)\s*a[ñn]o|anuales?)\b', re.I)
-_INTERNAL_JARGON_RE = re.compile(r'\b(?:ledger|refs|usedrefs|payload|tool_call)\b', re.I)
+_INTERNAL_JARGON_RE = re.compile(
+    r'\b(?:ledger|refs|usedrefs|payload|tool_call|prompt\s+(?:del|de)\s+sistema)\b', re.I,
+)
 _APPLIED_CLAIM_RE = re.compile(
     r'\b(?P<negation>no\s+(?:(?:lo|la|los|las)\s+)?)?'
     r'(?:se\s+(?:aplic[oó]|aplicaron|asign[oó]|asignaron|subi[oó]|subieron|cambi[oó]|cambiaron|'
-    r'guard[oó]|guardaron|public[oó]|publicaron|actualiz[oó]|actualizaron|confirm[oó]|confirmaron)|'
+    r'guard[oó]|guardaron|aprob[oó]|aprobaron|public[oó]|publicaron|actualiz[oó]|actualizaron|confirm[oó]|confirmaron)|'
     r'(?:qued[oó]|quedaron|fue|fueron|ya\s+est[áa]n?|he|hemos|(?:se\s+)?han?)\s+'
-    r'(?:aplicad|asignad|subid|cambiad|guardad|publicad|actualizad|confirmad)[oa]s?|'
+    r'(?:aplicad|asignad|subid|cambiad|guardad|aprobad|publicad|actualizad|confirmad)[oa]s?|'
     r'est[áa]n?\s+aplicad[oa]s?|'
     r'apliqué|aplicamos|asigné|asignamos|subí|subimos|cambié|cambiamos|'
-    r'guardé|guardamos|publiqué|publicamos|actualicé|actualizamos|confirmé|confirmamos|'
+    r'guardé|guardamos|aprobé|aprobamos|publiqué|publicamos|actualicé|actualizamos|confirmé|confirmamos|'
     r'ya\s+(?:(?:lo|la|los|las)\s+)?(?:cambi[oó]|cambiaron))\b',
     re.I,
 )

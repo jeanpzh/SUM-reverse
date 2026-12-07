@@ -521,8 +521,12 @@ export function readAcademicCohortScope(value, path) {
 export function validateAcademicCatalog(value) {
   object(value, ['revision', 'courses', 'teachers', 'rooms', 'windows', 'startStepMinutes', 'maxExplorations'], 'catalog', ['source', 'referenceTeachers', 'referenceRooms'])
   if (Object.hasOwn(value, 'source')) {
-    object(value.source, ['kind', 'reference', 'sourcePeriod', 'planningPeriod', 'assumptions'], 'source')
-    for (const key of Object.keys(value.source)) string(value.source[key], `source.${key}`)
+    const fields = ['kind', 'reference', 'sourcePeriod', 'planningPeriod', 'assumptions']
+    object(value.source, fields, 'source', ['synthetic'])
+    for (const key of fields) string(value.source[key], `source.${key}`)
+    if (Object.hasOwn(value.source, 'synthetic') && typeof value.source.synthetic !== 'boolean') {
+      throw new TypeError('source.synthetic debe ser booleano')
+    }
   }
   if (value.revision !== ACADEMIC_REVISION) throw new TypeError('Revisión de catálogo incompatible')
   const courseIds = new Set()
