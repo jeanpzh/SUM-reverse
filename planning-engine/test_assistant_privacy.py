@@ -90,3 +90,24 @@ def test_given_names_alone_are_masked_without_comma():
     _, gate = _gate()
     assert gate.pseudonymize_text("Carlos dicta") == f"{gate.alias_for(MENDOZA)} dicta"
     assert gate.pseudonymize_text("en julio") == "en julio"
+
+
+def test_contact_pii_in_free_text_is_redacted():
+    from assistant.privacy import redact_contact_pii
+
+    _, gate = _gate()
+    out = gate.pseudonymize_text(
+        "Escribir a ana.herrera@unmsm.edu.pe o al +51 987 654 321, DNI 45871236, sobre Herrera"
+    )
+    assert "[CORREO]" in out and "@" not in out
+    assert "[TELEFONO]" in out and "987" not in out
+    assert "[DNI]" in out and "45871236" not in out
+    assert "herrera" not in fold(out)
+    assert redact_contact_pii("llamar al 987654321") == "llamar al [TELEFONO]"
+
+
+def test_contact_pii_filter_keeps_planning_numbers():
+    from assistant.privacy import redact_contact_pii
+
+    for text in ("subir a 16 h", "sección 3 del ciclo 7", "curso 20W0601", "año 2026, 121 secciones", "1234567"):
+        assert redact_contact_pii(text) == text
