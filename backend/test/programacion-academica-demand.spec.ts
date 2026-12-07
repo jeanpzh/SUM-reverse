@@ -17,9 +17,10 @@ import {
   OBSERVED_AGGREGATE_2026_2_TOTAL_ENROLLMENTS,
   OBSERVED_AGGREGATE_2026_2_TOTAL_OBSERVED_SECTIONS,
   createObservedAggregateDataset,
+  resolveObservedAggregateCourseDemand,
   validateObservedAggregateAgainstCatalog,
 } from '../../shared/academic-demand-aggregate-2026-2.mjs'
-import { THESIS_COURSE_IDS } from '../../shared/academic-planning-policy.mjs'
+import { THESIS_COURSE_IDS, resolveDefaultTargetCapacity } from '../../shared/academic-planning-policy.mjs'
 
 const catalog = createDemoCatalog()
 const sources = createDemandSources(catalog)
@@ -246,6 +247,31 @@ describe('observed-aggregate-2026-2 demand estimator and configurable section ru
 
     const totalNewSections = estimate.rows.reduce((sum, item) => sum + item.suggestedSections, 0)
     expect(totalNewSections).toBe(72)
+  })
+
+  it('fitted default capacities reproduce the observed 2026-2 groups and approach the 123 observed sections', () => {
+    expect(estimateAggregateDemandRow({ courseId: 'INO206', cycle: 2 })).toMatchObject({ targetCapacity: 3, suggestedSections: 6 })
+    const estimate = estimateAcademicDemand(catalog, sources, {
+      revision: 'PA-DEMO-1',
+      sourceId: 'observed-aggregate-2026-2',
+      targetPeriod: '2027-I',
+      courses: catalog.courses.map((course) => ({
+        courseId: course.courseId,
+        targetCapacity: resolveDefaultTargetCapacity(course.courseId, resolveObservedAggregateCourseDemand(course)),
+      })),
+    })
+    const byId = new Map(estimate.rows.map((item) => [item.courseId, item]))
+    expect(byId.get('20118104')).toMatchObject({ baseDemand: 106, targetCapacity: 45, suggestedSections: 3, observedSections: 3 })
+    expect(byId.get('20118101')).toMatchObject({ baseDemand: 126, targetCapacity: 13, suggestedSections: 10, observedSections: 10 })
+    expect(byId.get('INO206')).toMatchObject({ baseDemand: 16, targetCapacity: 3, suggestedSections: 6, observedSections: 6 })
+    for (const noOfferId of OBSERVED_AGGREGATE_2026_2_NO_OFFER_COURSE_IDS) {
+      expect(byId.get(noOfferId)).toMatchObject({ targetCapacity: 45, suggestedSections: 0 })
+    }
+    const observed = estimate.rows.filter((row) => row.estimationBasis === 'course-history')
+    const exact = observed.filter((row) => row.suggestedSections === row.observedSections)
+    expect(observed.reduce((sum, row) => sum + (row.observedSections ?? 0), 0)).toBe(123)
+    expect(estimate.rows.reduce((sum, item) => sum + item.suggestedSections, 0)).toBe(121)
+    expect(exact).toHaveLength(48)
   })
 
   it('uses explicit cycle-average fallback when a course lacks history and is not marked no-observed-offer', () => {

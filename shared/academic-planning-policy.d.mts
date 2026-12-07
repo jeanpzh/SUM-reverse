@@ -9,6 +9,8 @@ export type SectionOpeningRules = {
 export const DEFAULT_SECTION_OPENING_RULES: Readonly<SectionOpeningRules>
 export function validateSectionOpeningRules(value: unknown): asserts value is SectionOpeningRules
 export function resolveCourseTargetCapacity(courseId: string, rules?: SectionOpeningRules, catalogTargetCapacity?: number): number
+export function fitCapacityToObservedSections(enrolled: number, observedSections: number, maxCapacity: number): number
+export function resolveDefaultTargetCapacity(courseId: string, demandMeta?: { estimationBasis: string; baseDemand: number; observedSections: number | null } | null, rules?: SectionOpeningRules): number
 export function calculateOpenedSections(estimatedDemand: number, targetCapacity: number, rules?: SectionOpeningRules): number
 export type EligibleChoiceRateRounding = 'round' | 'ceil' | 'floor'
 export type EligibleChoiceRateInput = {

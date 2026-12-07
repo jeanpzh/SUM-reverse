@@ -6,8 +6,10 @@ import {
   THESIS_COURSE_IDS,
   calculateOpenedSections,
   estimateDemandFromEligibleRate,
+  fitCapacityToObservedSections,
   planningDefaults,
   resolveCourseTargetCapacity,
+  resolveDefaultTargetCapacity,
   syntheticTeachingMetadata,
   validatePlanningPolicy,
   validateSectionOpeningRules,
@@ -132,4 +134,29 @@ test('eligible x historical choice rate model computes demand and sections clean
   ]) {
     assert.throws(() => estimateDemandFromEligibleRate(invalid))
   }
+})
+
+test('fitted capacity reproduces observed sections, prefers the larger capacity on ties and stays within the rule cap', () => {
+  assert.equal(fitCapacityToObservedSections(106, 3, 45), 45)
+  assert.equal(fitCapacityToObservedSections(16, 6, 45), 3)
+  assert.equal(calculateOpenedSections(16, fitCapacityToObservedSections(16, 6, 45)), 6)
+  assert.equal(fitCapacityToObservedSections(126, 10, 15), 13)
+  assert.equal(fitCapacityToObservedSections(1, 1, 45), 45)
+  // 23 students in 7 groups has no exact integer capacity: 4 gives 6, 3 gives 8; the larger wins the tie.
+  assert.equal(fitCapacityToObservedSections(23, 7, 15), 4)
+  // More observed groups than students cannot be reproduced: capacity 1 is the closest.
+  assert.equal(fitCapacityToObservedSections(2, 5, 45), 1)
+  for (const [enrolled, sections, max] of [[0, 1, 45], [10, 0, 45], [10, 1, 0], [1.5, 1, 45]]) {
+    assert.throws(() => fitCapacityToObservedSections(enrolled, sections, max))
+  }
+})
+
+test('default capacity is fitted only for observed course history; other bases keep the rule capacity', () => {
+  const history = { estimationBasis: 'course-history', baseDemand: 16, observedSections: 6 }
+  assert.equal(resolveDefaultTargetCapacity('INO206', history), 3)
+  assert.equal(resolveDefaultTargetCapacity('20118101', { estimationBasis: 'course-history', baseDemand: 126, observedSections: 10 }), 13)
+  assert.equal(resolveDefaultTargetCapacity('INO104', { estimationBasis: 'no-observed-offer', baseDemand: 0, observedSections: null }), 45)
+  assert.equal(resolveDefaultTargetCapacity('SYN-1', { estimationBasis: 'cycle-average-fallback', baseDemand: 30, observedSections: null }), 45)
+  assert.equal(resolveDefaultTargetCapacity('20118081', undefined), 15)
+  assert.equal(resolveDefaultTargetCapacity('INO206', { ...history, baseDemand: 0 }), 45)
 })

@@ -35,6 +35,31 @@ export function resolveCourseTargetCapacity(courseId, rules = DEFAULT_SECTION_OP
   return catalogTargetCapacity ?? rules.defaultTargetCapacity
 }
 
+/**
+ * Largest capacity in [1, maxCapacity] whose ceil(enrolled / capacity) is closest to the observed section count.
+ * Reproduces the observed offer (small groups included) while keeping sections derived from demand.
+ */
+export function fitCapacityToObservedSections(enrolled, observedSections, maxCapacity) {
+  if (!Number.isSafeInteger(enrolled) || enrolled < 1) throw new TypeError('enrolled: se esperaba un entero positivo')
+  if (!Number.isSafeInteger(observedSections) || observedSections < 1) throw new TypeError('observedSections: se esperaba un entero positivo')
+  if (!Number.isSafeInteger(maxCapacity) || maxCapacity < 1) throw new TypeError('maxCapacity: se esperaba un entero positivo')
+  let best = maxCapacity
+  let bestGap = Math.abs(Math.ceil(enrolled / maxCapacity) - observedSections)
+  for (let capacity = maxCapacity - 1; capacity >= 1 && bestGap > 0; capacity -= 1) {
+    const gap = Math.abs(Math.ceil(enrolled / capacity) - observedSections)
+    if (gap < bestGap) { best = capacity; bestGap = gap }
+  }
+  return best
+}
+
+/** Default capacity: fitted to the observed section count when the course has observed history, else the rule capacity. */
+export function resolveDefaultTargetCapacity(courseId, demandMeta, rules = DEFAULT_SECTION_OPENING_RULES) {
+  const ruleCapacity = resolveCourseTargetCapacity(courseId, rules)
+  if (demandMeta?.estimationBasis !== 'course-history' || !(demandMeta.baseDemand > 0)
+    || !Number.isSafeInteger(demandMeta.observedSections) || demandMeta.observedSections < 1) return ruleCapacity
+  return fitCapacityToObservedSections(demandMeta.baseDemand, demandMeta.observedSections, ruleCapacity)
+}
+
 export function calculateOpenedSections(estimatedDemand, targetCapacity, rules = DEFAULT_SECTION_OPENING_RULES) {
   validateSectionOpeningRules(rules)
   if (!Number.isSafeInteger(estimatedDemand) || estimatedDemand < 0) {

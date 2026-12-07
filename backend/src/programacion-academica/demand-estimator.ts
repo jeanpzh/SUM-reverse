@@ -3,6 +3,7 @@ import type { AcademicCatalog, AcademicDemandEstimate, AcademicDemandEstimateRow
 import {
   DEFAULT_SECTION_OPENING_RULES,
   estimateDemandFromEligibleRate,
+  resolveDefaultTargetCapacity,
 } from '../../../shared/academic-planning-policy.mjs'
 import type {
   EligibleChoiceRateEstimate,
@@ -184,7 +185,7 @@ export function estimateAggregateDemandRow(
     {
       courseId: course.courseId,
       estimatedDemand: resolved.baseDemand,
-      ...(targetCapacity !== undefined ? { targetCapacity } : {}),
+      targetCapacity: targetCapacity ?? resolveDefaultTargetCapacity(course.courseId, resolved, rules),
     },
     rules,
   )

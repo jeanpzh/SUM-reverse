@@ -48,7 +48,8 @@ test('academic planning defaults use 2026-2 observed aggregate, thesis capacity 
   }
   const first = createAcademicPlanningDefaults(source, '2027-I')
   assert.deepEqual(first.demands, { '20118104': '106', '20118101': '126', INO104: '0', CS101: '5', CS102: '9' })
-  assert.deepEqual(first.capacities, { '20118104': '45', '20118101': '15', INO104: '45', CS101: '45', CS102: '45' })
+  // Observed history fits capacity to the 2026-2 section count (20118101: 126 students in 10 groups -> 13); others keep 45/15.
+  assert.deepEqual(first.capacities, { '20118104': '45', '20118101': '13', INO104: '45', CS101: '45', CS102: '45' })
   assert.equal(first.demandMeta['20118104'].estimationBasis, 'course-history')
   assert.equal(first.demandMeta['20118104'].isFallback, false)
   assert.equal(first.demandMeta.INO104.estimationBasis, 'no-observed-offer')

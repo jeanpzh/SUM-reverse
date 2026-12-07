@@ -2,7 +2,7 @@ import { validateAcademicAssistantRequest, validateAcademicAssistantResponse, va
 import type { AcademicAssistantRequest, AcademicAssistantResponse, AcademicNormativeRequest, AcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
 import { ACADEMIC_API, ACADEMIC_REVISION, ACADEMIC_ROUTE, validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAdvisorResponse, validateAcademicCatalog, validateAcademicDemandEstimate, validateAcademicDemandRequest, validateAcademicProposal, validateAcademicRequest, validateAcademicDraftList, validateAcademicDraftResume, validateAcademicDraftSaveRequest, validateAcademicSavedDraft, validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicPublication, validateAcademicPublicationList } from '../../../shared/programacion-academica-api.mjs'
 import type { AcademicAdjustment, AcademicAdvisorRequest, AcademicAdvisorResponse, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicInterval, AcademicDraftList, AcademicDraftResume, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewSubmission, AcademicReviewDecision, AcademicReleasePreview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest } from '../../../shared/programacion-academica-api.mjs'
-import { DEFAULT_SECTION_OPENING_RULES, PLANNING_LIMITS, THESIS_COURSE_IDS, planningDefaults as getPlanningDefaults, resolveCourseTargetCapacity, syntheticTeachingMetadata, validatePlanningPolicy, validateSectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
+import { DEFAULT_SECTION_OPENING_RULES, PLANNING_LIMITS, THESIS_COURSE_IDS, planningDefaults as getPlanningDefaults, resolveCourseTargetCapacity, resolveDefaultTargetCapacity, syntheticTeachingMetadata, validatePlanningPolicy, validateSectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
 import type { PlanningPeriod, PlanningPolicy, SectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
 import {
   OBSERVED_AGGREGATE_2026_2_DATASET,
@@ -23,6 +23,7 @@ export {
   THESIS_COURSE_IDS,
   getPlanningDefaults,
   resolveCourseTargetCapacity,
+  resolveDefaultTargetCapacity,
   resolveObservedAggregateCourseDemand,
   syntheticTeachingMetadata,
 }
@@ -63,7 +64,7 @@ export function createAcademicPlanningDefaults(
     const resolved = resolveObservedAggregateCourseDemand(course, OBSERVED_AGGREGATE_2026_2_DATASET)
     demandMeta[course.courseId] = resolved
     demands[course.courseId] = String(resolved.baseDemand)
-    capacities[course.courseId] = String(resolveCourseTargetCapacity(course.courseId, rules))
+    capacities[course.courseId] = String(resolveDefaultTargetCapacity(course.courseId, resolved, rules))
   }
   const resources = {
     teachers: (catalog.referenceTeachers ?? []).map((teacher, index) => ({ ...teacher,
