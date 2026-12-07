@@ -7,8 +7,8 @@ Producto: planificación académica interna `/local/programacion-academica`.
 
 | Fase | Tickets | Responsable | Estado |
 |---|---|---|---|
-| 0 · Antes del 10-12-2026 | R0 (prueba de regresión), A1, A2, B1 | Equipo del prototipo | DONE (local-only) |
-| 1 · Compuerta 4 (antes de datos reales) | A3–A7, B2–B7 | Equipo técnico adoptante | TODO |
+| 0 · Antes del 10-12-2026 | R0 (prueba de regresión), A1, A2, B1; A3 parcial adelantado (filtro de correo, teléfono y DNI) | Equipo del prototipo | DONE (local-only) |
+| 1 · Compuerta 4 (antes de datos reales) | A3 (resto: corpus de prompt injection y códigos docentes), A4–A7, B2–B7 | Equipo técnico adoptante | TODO |
 | 2 · Compuerta 3/5 (antes del periodo y del piloto) | B8–B10 y condiciones institucionales | Dirección de Escuela, Jefaturas, Oficina de TI, Comité | TODO |
 
 Valores de estado: TODO | IN PROGRESS | DONE | BLOCKED (motivo en una línea) | REJECTED (justificación).
@@ -22,9 +22,10 @@ Solo la Fase 0 tiene al equipo actual como responsable. Las fases 1 y 2 son **co
 | R0 | [Regresión del motor](../planning-engine/test_solver_scale.py) construida con el agregado 2026-2 y recursos sintéticos. Reproduce 105/121, 120/121 y 121/121 secciones completas en los tres escenarios del plan. |
 | A1 | La [tabla](../client/src/screens/PlanningSectionsTable.tsx) muestra la causa por sección pendiente o parcial. El [inspector](../client/src/screens/PlanningInspector.tsx) muestra los componentes afectados y qué opciones evaluar. |
 | A2 | El [Compose base](../compose.planning.yaml) configura el modo determinista sin credenciales. El [archivo adicional de Bedrock](../compose.planning-bedrock.yaml) monta la credencial cuando se configura el proveedor explícitamente. Se verificó la respuesta determinista del motor con el entorno de Compose y la selección de Bedrock con un doble de prueba. INC-01 sigue pendiente para probar el paquete Docker completo. |
+| A3 (parcial) | `redact_contact_pii` en [privacy.py](../planning-engine/assistant/privacy.py) reemplaza correo, móvil peruano y DNI de 8 dígitos antes de pseudonimizar nombres; los códigos de 8 dígitos del catálogo (cursos y secciones) se conservan. Pruebas en [test_assistant_privacy.py](../planning-engine/test_assistant_privacy.py). Falta el corpus adversarial de prompt injection (R19). |
 | B1 | El generador y el validador TS reutilizan la misma clave. Python aplica la misma regla en la búsqueda, la preservación y CP-SAT. Las pruebas con escuelas y planes sintéticos incluyen conflictos reales de docente y aula. |
 
-El informe actualiza R06, R25, las condiciones de las Compuertas 1 y 4 y la sección de arquitectura. Ambos riesgos conservan el residual Medio. Los perfiles de otras escuelas, la oferta del plan 2023 y sus equivalencias siguen pendientes de validación institucional.
+El informe actualiza R06, R25, las condiciones de las Compuertas 1 y 4 y la sección de arquitectura. Ambos riesgos conservan la banda Medio; R06 baja de 2×4=8 a 1×5=5 con el filtro de A3 y el modo disabled por defecto. La [aceptación en navegador](../evidence/local/planning-phase0-2026-12-07/acceptance.json) registra 9 de 9 verificaciones. Los perfiles de otras escuelas, la oferta del plan 2023 y sus equivalencias siguen pendientes de validación institucional.
 
 Pasaron la compilación y el lint del cliente y el backend, 330 pruebas de datos del cliente, 370 del backend, 361 del motor (3 omitidas) y 111 de contratos, Compose y reglas del repositorio. La suite Playwright completó sus 9 verificaciones en el entorno sintético React → NestJS → Python, incluida la causa en la tabla y el inspector. La verificación se limitó al producto interno local.
 
@@ -127,7 +128,7 @@ R05 y R29 dependen de ejecutar la evaluación de 65 tareas con el LLM activo, lo
 
 **Informe.** R06 sigue en Medio porque falta el filtro de PII en texto libre (A3). Actualiza la condición previa de la Compuerta 1 a "cumplida localmente".
 
-### A3 · R19 y R06: filtro de PII en texto libre y pruebas adversarias (Fase 1)
+### A3 · R19 y R06: filtro de PII en texto libre y pruebas adversarias (Fase 1; filtro de contacto adelantado a la Fase 0)
 
 **Cambio.**
 - Extiende `planning-engine/assistant/privacy.py` para detectar y enmascarar DNI (8 dígitos), correo, teléfono y códigos docentes en el texto libre del chat y de las observaciones, antes de cualquier llamada externa.
@@ -406,7 +407,7 @@ Fase 2 (Compuertas 3 y 5):         B8 (requiere tabla de equivalencias) → B10
 | A2 | R06, Compuerta 1 | "disabled por defecto (local); falta filtro PII en texto libre" |
 | B1 | Nueva nota en la sección 2 (arquitectura) | "Clave de cohorte por escuela y plan; preparación multiescuela local" |
 
-El conteo de bandas de la tabla 3.3 no cambia en la Fase 0: ningún residual baja sin la verificación de su compuerta.
+El conteo de bandas de la tabla 3.3 no cambia en la Fase 0: R06 baja de puntaje (8 a 5) pero sigue en Medio, y ningún residual cambia de banda sin la verificación de su compuerta.
 
 ## Preguntas abiertas para la facultad
 

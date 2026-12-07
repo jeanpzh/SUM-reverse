@@ -111,3 +111,17 @@ def test_contact_pii_filter_keeps_planning_numbers():
 
     for text in ("subir a 16 h", "sección 3 del ciclo 7", "curso 20W0601", "año 2026, 121 secciones", "1234567"):
         assert redact_contact_pii(text) == text
+
+
+def test_catalogue_codes_survive_dni_filter_but_unknown_8_digits_do_not():
+    proposal = synthetic_proposal()
+    course = proposal.courses[0].model_copy(update={"courseId": "20118067"})
+    section = proposal.sections[0].model_copy(update={"id": "20118075-1"})
+    proposal = proposal.model_copy(update={"courses": [course, *proposal.courses[1:]], "sections": [section, *proposal.sections[1:]]})
+    gate = build_privacy_gate(proposal)
+    out = gate.pseudonymize_text("¿Por qué está pendiente 20118067 y la sección 20118075-1? DNI 45871236")
+    assert "20118067" in out and "20118075-1" in out
+    assert "45871236" not in out and "[DNI]" in out
+    args = gate.pseudonymize_value({"courseId": "20118067", "note": "llamar al 45871236"})
+    assert args["courseId"] == "20118067"
+    assert args["note"] == "llamar al [DNI]"
