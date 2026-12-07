@@ -14,6 +14,11 @@ test('partial proposal counters, termination reason and diagnostics cannot contr
     stats: { exploredCandidates: 1, candidateVisits: 3, backtracks: 0, limitReason: 'explorations' },
   }
   assert.doesNotThrow(() => validateAcademicProposal(proposal))
+  const scoped = structuredClone(proposal)
+  Object.assign(scoped.sections[0], { schoolId: 'SIS', planId: '2023' })
+  assert.doesNotThrow(() => validateAcademicProposal(scoped))
+  delete scoped.sections[0].planId
+  assert.throws(() => validateAcademicProposal(scoped), /section\.planId/)
   assert.doesNotThrow(() => validateAcademicProposal({ ...proposal, editVersion: 1, manuallyAdjustedSectionIds: ['S1'] }))
   for (const metadata of [
     { editVersion: 1 }, { manuallyAdjustedSectionIds: [] },
@@ -112,6 +117,11 @@ test('catalog can expose 56 courses independently of the bounded planning reques
   const catalog = { revision: ACADEMIC_REVISION, courses, teachers: [], rooms: [], windows: [], startStepMinutes: 60, maxExplorations: 1000,
     source: { kind: 'synthetic-existing', reference: 'synthetic seed', sourcePeriod: 'unknown', planningPeriod: 'demo', assumptions: 'Synthetic planning parameters' } }
   assert.doesNotThrow(() => validateAcademicCatalog(catalog))
+  const scoped = structuredClone(catalog)
+  Object.assign(scoped.courses[0], { schoolId: 'ISW', planId: '2023' })
+  assert.doesNotThrow(() => validateAcademicCatalog(scoped))
+  scoped.courses[0].schoolId = ' ISW'
+  assert.throws(() => validateAcademicCatalog(scoped), /course\.schoolId/)
   const duplicate = structuredClone(catalog)
   duplicate.courses[1].courseId = duplicate.courses[0].courseId
   assert.throws(() => validateAcademicCatalog(duplicate))

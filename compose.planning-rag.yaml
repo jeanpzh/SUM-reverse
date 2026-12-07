@@ -47,6 +47,9 @@ services:
   engine:
     environment:
       <<: *rag-environment
+      AWS_BEARER_TOKEN_BEDROCK_FILE: /run/secrets/bedrock_api_key
+    secrets:
+      - bedrock_api_key
     depends_on:
       vector-db:
         condition: service_healthy
@@ -55,3 +58,7 @@ services:
 
 volumes:
   normative-vectors:
+
+secrets:
+  bedrock_api_key:
+    environment: AWS_BEARER_TOKEN_BEDROCK

@@ -1,7 +1,7 @@
 import type { CourseDemand } from './programacion-academica.types.js'
 import type { AcademicAssignment, AcademicSchedule, AcademicTeacher, AcademicRoom, CompatibleCourseGroup, ScheduleIssueCode, TimeInterval } from './schedule.types.js'
 import type { PlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
-import type { AcademicCourseWindowConstraint } from '../../../shared/programacion-academica-api.mjs'
+import type { AcademicCohortScope, AcademicCourseWindowConstraint } from '../../../shared/programacion-academica-api.mjs'
 
 export type WeeklySession = {
   id: string
@@ -11,7 +11,7 @@ export type WeeklySession = {
 export type DeliveryMode = 'continuous' | 'split'
 export type AllocationPolicy = 'preferences' | 'balanced' | 'first-feasible'
 export type SectionCapacityOverride = { ordinal: number, capacity: number }
-export type GeneratorCourse = CourseDemand & {
+export type GeneratorCourse = CourseDemand & AcademicCohortScope & {
   weeklySessions: WeeklySession[]
   deliveryMode?: DeliveryMode
   cycle?: number

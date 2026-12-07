@@ -131,6 +131,12 @@
   font-weight: 500;
 }
 
+.planning-sections__pending-cause {
+  margin: calc(var(--planning-spacing) * 0.5) 0 0;
+  color: var(--planning-muted);
+  font-size: var(--planning-text-xs);
+}
+
 .planning-sections__blocks-compact {
   display: flex;
   flex-direction: column;

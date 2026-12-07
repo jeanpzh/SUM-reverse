@@ -507,6 +507,17 @@ export function validateAcademicResources(value) {
     })
   }
 }
+export function readAcademicCohortScope(value, path) {
+  if (!Object.hasOwn(value, 'schoolId') && !Object.hasOwn(value, 'planId')) return {}
+  for (const key of ['schoolId', 'planId']) {
+    const id = value[key]
+    if (!Object.hasOwn(value, key) || typeof id !== 'string' || !id.length || id.length > 80 || id.trim() !== id) {
+      throw new TypeError(`${path}.${key}: escuela y plan requieren identificadores de 1–80 caracteres sin espacios en los extremos`)
+    }
+  }
+  return { schoolId: value.schoolId, planId: value.planId }
+}
+
 export function validateAcademicCatalog(value) {
   object(value, ['revision', 'courses', 'teachers', 'rooms', 'windows', 'startStepMinutes', 'maxExplorations'], 'catalog', ['source', 'referenceTeachers', 'referenceRooms'])
   if (Object.hasOwn(value, 'source')) {
@@ -516,7 +527,8 @@ export function validateAcademicCatalog(value) {
   if (value.revision !== ACADEMIC_REVISION) throw new TypeError('Revisión de catálogo incompatible')
   const courseIds = new Set()
   array(value.courses, 'courses', 256).forEach((row) => {
-    object(row, ['courseId', 'name', 'estimatedDemand', 'targetCapacity', 'weeklySessions'], 'course', ['cycle', 'credits', 'history', 'planningPatterns'])
+    object(row, ['courseId', 'name', 'estimatedDemand', 'targetCapacity', 'weeklySessions'], 'course', ['cycle', 'credits', 'history', 'planningPatterns', 'schoolId', 'planId'])
+    readAcademicCohortScope(row, 'course')
     string(row.courseId, 'courseId')
     string(row.name, 'name')
     if (courseIds.has(row.courseId)) throw new TypeError('Catálogo: curso repetido')
@@ -599,7 +611,8 @@ export function validateAcademicProposal(value) {
   }
   if (!states.includes(value.status) || typeof value.coverageComplete !== 'boolean') throw new TypeError('Estado de propuesta inválido')
   array(value.sections, 'sections').forEach((row) => {
-    object(row, ['sectionId', 'courseId', 'courseName', 'capacity'], 'section', ['deliveryMode'])
+    object(row, ['sectionId', 'courseId', 'courseName', 'capacity'], 'section', ['deliveryMode', 'schoolId', 'planId'])
+    readAcademicCohortScope(row, 'section')
     if (Object.hasOwn(row, 'deliveryMode') && !['continuous', 'split'].includes(row.deliveryMode)) throw new TypeError('Modalidad de sección inválida')
     for (const field of ['sectionId', 'courseId', 'courseName']) string(row[field], field)
     number(row.capacity, 'capacity', 1)

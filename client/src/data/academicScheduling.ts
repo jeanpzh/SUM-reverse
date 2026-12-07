@@ -558,6 +558,67 @@ export function academicSectionCoverage(proposal: AcademicProposal) {
   }, { complete: 0, partial: 0, pending: 0 })
 }
 
+type PendingSectionCause = AcademicProposal['diagnostics'][number] & {
+  label: string
+  possibleAdjustment?: string
+}
+
+const reviewTeacherLoad = 'Evaluar la ampliación de carga de docentes nombrados hasta 12 h con autorización (Art. 7).'
+const pendingSectionCauseLabels = new Map<string, Pick<PendingSectionCause, 'label' | 'possibleAdjustment'>>([
+  ['NO_SCHEDULING_WINDOW', {
+    label: 'Sin franja disponible',
+    possibleAdjustment: 'Evaluar si una excepción de franja, como habilitar la tarde, permite ubicar los bloques.',
+  }],
+  ['TEACHER_CAPACITY_SHORTFALL', { label: 'Capacidad docente insuficiente', possibleAdjustment: reviewTeacherLoad }],
+  ['INSUFFICIENT_COURSE_TEACHER_LOAD', { label: 'Carga docente insuficiente para el curso', possibleAdjustment: reviewTeacherLoad }],
+  ['INSUFFICIENT_TEACHER_LOAD', { label: 'Carga docente insuficiente para la sección', possibleAdjustment: reviewTeacherLoad }],
+  ['INSUFFICIENT_TEACHER_SECTION_CAP', { label: 'Límite de secciones por docente' }],
+  ['NO_QUALIFIED_TEACHER', { label: 'Sin docente habilitado' }],
+  ['NO_CONTINUOUS_TEACHER_WINDOW', { label: 'Sin disponibilidad docente continua' }],
+  ['NO_COMPATIBLE_ROOM', { label: 'Sin ambiente compatible' }],
+  ['NO_ROOM_SELECTED', { label: 'Sin ambientes seleccionados' }],
+  ['ROOM_CAPACITY', { label: 'Capacidad de ambiente insuficiente' }],
+  ['SEARCH_LIMIT', { label: 'Límite de búsqueda alcanzado' }],
+  ['FINITE_DOMAIN_EXHAUSTED', { label: 'Sin cobertura completa con la configuración actual' }],
+  ['UNEXPLAINED', { label: 'Sin causa específica registrada' }],
+])
+
+export function explainPendingSections(proposal: AcademicProposal) {
+  const sections = new Map<string, PendingSectionCause[]>()
+  if (proposal.status === 'invalid-input' || !proposal.pending.length) return sections
+
+  const pendingIds = new Set(proposal.pending.map(({ sessionId }) => sessionId))
+  const diagnosticsBySession = new Map<string, AcademicProposal['diagnostics']>()
+  for (const diagnostic of proposal.diagnostics) {
+    if (diagnostic.code === 'PARTIAL_PROPOSAL' || diagnostic.code === 'COMPLETE') continue
+    for (const sessionId of new Set(diagnostic.sessionIds)) {
+      if (!pendingIds.has(sessionId)) continue
+      const diagnostics = diagnosticsBySession.get(sessionId) ?? []
+      diagnostics.push(diagnostic)
+      diagnosticsBySession.set(sessionId, diagnostics)
+    }
+  }
+
+  for (const { sectionId, sessionId } of proposal.pending) {
+    const causes = sections.get(sectionId) ?? []
+    const diagnostics = diagnosticsBySession.get(sessionId) ?? [{
+      code: 'UNEXPLAINED',
+      message: 'El motor no emitió un diagnóstico específico para este componente.',
+    }]
+    for (const { code, message } of diagnostics) {
+      const existing = causes.find((cause) => cause.code === code && cause.message === message)
+      if (existing) {
+        if (!existing.sessionIds.includes(sessionId)) existing.sessionIds.push(sessionId)
+      } else {
+        const wording = pendingSectionCauseLabels.get(code) ?? { label: message }
+        causes.push({ code, message, sessionIds: [sessionId], ...wording })
+      }
+    }
+    sections.set(sectionId, causes)
+  }
+  return sections
+}
+
 
 // Keep validation and request/response identity at the HTTP seam for all callers.
 export async function fetchAcademicNormativeAdvice(request: AcademicNormativeRequest,

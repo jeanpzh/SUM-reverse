@@ -125,7 +125,19 @@ class SectionCapacityOverride(BaseModel):
     capacity: int = Field(ge=1)
 
 
-class CourseInput(BaseModel):
+class CohortScopeInput(BaseModel):
+    schoolId: str | None = Field(default=None, min_length=1, max_length=80, exclude_if=lambda value: value is None)
+    planId: str | None = Field(default=None, min_length=1, max_length=80, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _validate_cohort_scope(self) -> CohortScopeInput:
+        if not self.model_fields_set.isdisjoint({"schoolId", "planId"}):
+            if any(value is None or value.strip() != value for value in (self.schoolId, self.planId)):
+                raise ValueError("schoolId and planId require identifiers without surrounding whitespace")
+        return self
+
+
+class CourseInput(CohortScopeInput):
     courseId: str
     name: str | None = None
     estimatedDemand: int = Field(ge=0)
@@ -144,7 +156,7 @@ class PlanningPolicyInput(BaseModel):
     allowSaturday: bool = False
 
 
-class SectionInput(BaseModel):
+class SectionInput(CohortScopeInput):
     id: str
     courseId: str
     capacity: int

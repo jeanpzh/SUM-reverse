@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { HttpException, Injectable } from '@nestjs/common'
-import { validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAssistantRequest, validateAcademicCatalog, validateAcademicProposal, validateAcademicRequest, validateAcademicDemandRequest } from '../../../shared/programacion-academica-api.mjs'
+import { readAcademicCohortScope, validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAssistantRequest, validateAcademicCatalog, validateAcademicProposal, validateAcademicRequest, validateAcademicDemandRequest } from '../../../shared/programacion-academica-api.mjs'
 import type { AcademicAdjustment, AcademicAdvisorResponse, AcademicAssistantResponse, AcademicCatalog, AcademicProposal, AcademicRequest, AcademicInterval, AcademicPlanningResources, AcademicWorkspace, AcademicDemandEstimate } from '../../../shared/programacion-academica-api.mjs'
 import { createCoverageAuthority } from './session-coverage.js'
 import { generateAcademicSchedule } from './schedule-generator.js'
@@ -566,6 +566,7 @@ export class DemoProposalService {
       courseId: section.courseId,
       courseName: this.catalog.courses.find((course) => course.courseId === section.courseId)!.name,
       capacity: section.capacity,
+      ...readAcademicCohortScope(section, 'section'),
       deliveryMode: input.courses.find((course) => course.courseId === section.courseId)!.deliveryMode ?? 'continuous',
     }))
     const view: AcademicProposal = {
@@ -621,7 +622,8 @@ export class DemoProposalService {
     const expectedSections = new Map(proposal.sections.map((section) => [section.sectionId, section]))
     const effectiveCapacities = new Map(prepareGeneratorInput(input).schedule.sections.map((section) => [section.id, section.capacity]))
     if (proposal.sections.some((section) => !input.courses.some((course) => course.courseId === section.courseId
-      && (effectiveCapacities.get(section.sectionId) ?? course.targetCapacity) === section.capacity && course.deliveryMode === section.deliveryMode))) return false
+      && (effectiveCapacities.get(section.sectionId) ?? course.targetCapacity) === section.capacity && course.deliveryMode === section.deliveryMode
+      && course.schoolId === section.schoolId && course.planId === section.planId))) return false
     return proposal.assignments.every((assignment) => {
       const section = expectedSections.get(assignment.sectionId)
       const resourceTeacher = resources.teachers.find((teacher) => teacher.id === assignment.teacherId)
@@ -647,8 +649,8 @@ export class DemoProposalService {
       courseId: item.courseId, durationMinutes: item.durationMinutes }))
     if (canonicalize(view.pending) !== canonicalize(expectedPending)) throw new Error('pending mismatch')
     const expectedSections = prepareGeneratorInput(input).schedule.sections
-    if (canonicalize(view.sections.map(({ sectionId, courseId, capacity, deliveryMode }) => ({ sectionId, courseId, capacity, deliveryMode })))
-      !== canonicalize(expectedSections.map(({ id, courseId, capacity }) => ({ sectionId: id, courseId, capacity,
+    if (canonicalize(view.sections.map(({ sectionId, courseId, capacity, deliveryMode, schoolId, planId }) => ({ sectionId, courseId, capacity, deliveryMode, schoolId, planId })))
+      !== canonicalize(expectedSections.map(({ id, courseId, capacity, schoolId, planId }) => ({ sectionId: id, courseId, capacity, schoolId, planId,
         deliveryMode: input.courses.find((course) => course.courseId === courseId)?.deliveryMode ?? 'continuous' })))) throw new Error('section mismatch')
     const requirementById = new Map(requirements.map((item) => [item.id, item]))
     if (view.assignments.some((assignment) => {
@@ -720,6 +722,7 @@ export class DemoProposalService {
           estimatedDemand: demand.estimatedDemand,
           targetCapacity: demand.targetCapacity ?? course.targetCapacity,
           ...(course.cycle !== undefined ? { cycle: course.cycle } : {}),
+          ...readAcademicCohortScope(course, 'course'),
           weeklySessions: structuredClone(pattern?.weeklySessions ?? course.weeklySessions),
           deliveryMode: demand.deliveryMode ?? 'continuous',
           ...(demand.sectionCapacities !== undefined ? { sectionCapacities: demand.sectionCapacities.map((override) => ({ ...override })) } : {}),

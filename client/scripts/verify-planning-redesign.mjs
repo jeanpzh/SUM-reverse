@@ -137,6 +137,17 @@ try {
     assert.match(facts,/\d+ por completar/)
     assert.match(facts,/\d+ cruces en lo asignado/)
     assert.equal(await page.locator('.planning-view-pane--tabla').isVisible(),true)
+    const pending = proposal.pending.find(({ sessionId }) => proposal.diagnostics.some(({ code, sessionIds }) =>
+      code === 'NO_SCHEDULING_WINDOW' && sessionIds.includes(sessionId)))
+    assert.ok(pending, 'The synthetic schedule has a pending component with a window diagnosis')
+    const pendingRow = page.locator(`tr[data-section-id=${JSON.stringify(pending.sectionId)}]`)
+    assert.match(await pendingRow.locator('.planning-sections__pending-cause').innerText(), /Sin franja disponible/)
+    await pendingRow.getByRole('button', { name: /^Inspeccionar sección/ }).click()
+    const detail = page.locator('#planning-section-detail')
+    assert.match(await detail.locator('.planning-inspector__pending-list').innerText(), /Componente \d.*\nSin franja disponible/s)
+    await detail.getByRole('heading', { name: 'Opciones para evaluar' }).waitFor()
+    assert.match(await detail.innerText(), /Evaluar si una excepción de franja/)
+    await detail.getByRole('button', { name: 'Cerrar inspector', exact: true }).click()
     const before = requests.filter(({method,path}) => method === 'POST' && /\/propuestas$/.test(path)).length
     await page.getByRole('button',{name:'Reintentar búsqueda',exact:true}).click()
     await page.getByRole('alertdialog').getByRole('button',{name:'Cancelar',exact:true}).click()
@@ -171,7 +182,7 @@ try {
   })
   await check('assistant-overlay-preserves-workspace-width-across-breakpoints', async () => {
     const toggle = page.locator('#planning-toggle-chat')
-    const panel = page.getByRole('dialog', {name:'Asistente normativo',exact:true})
+    const panel = page.getByRole('dialog', {name:'Asistente',exact:true})
     if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
     await panel.waitFor()
     const workspace = page.locator('.planning-workspace__content')

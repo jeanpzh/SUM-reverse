@@ -5,15 +5,14 @@ import subprocess
 import time
 
 import pytest
-from models import SolveScheduleRequest
+from models import SolveScheduleRequest, TimeInterval
 from solver import solve_academic_schedule
 
 
-@pytest.fixture(scope='module')
-def scale_request():
+def read_catalog_json(script):
     # Resolve only explicit pure TypeScript imports; no app/bootstrap or configuration.
     root = Path(__file__).resolve().parents[1]
-    script = r'''
+    imports = r'''
       import { registerHooks } from 'node:module'
       registerHooks({ resolve(specifier, context, next) {
         if (specifier.startsWith('.') && specifier.endsWith('.js')) {
@@ -22,9 +21,13 @@ def scale_request():
         return next(specifier, context)
       } })
       const { createDemoCatalog } = await import('./backend/src/programacion-academica/demo-catalog.ts')
-      console.log(JSON.stringify(createDemoCatalog()))
     '''
-    catalog = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script], cwd=root, text=True))
+    return json.loads(subprocess.check_output(['node', '--input-type=module', '-e', imports + script], cwd=root, text=True))
+
+
+@pytest.fixture(scope='module')
+def scale_request():
+    catalog = read_catalog_json('console.log(JSON.stringify(createDemoCatalog()))')
     windows = catalog['windows']
     courses, sections, requirements = [], [], []
     for course in catalog['courses']:
@@ -42,6 +45,89 @@ def scale_request():
         teachers=[dict(**t, maxWeeklyMinutes=600, availability=windows, facultyId='FISI', qualificationSource='synthetic') for t in catalog['referenceTeachers']],
         rooms=[dict(**r, availability=windows) for r in catalog['referenceRooms']],
         planningPolicy=dict(period='2027-I'), maxTimeSeconds=0.8))
+
+
+@pytest.fixture(scope='module')
+def observed_demand_request():
+    data = read_catalog_json(r'''
+      const { OBSERVED_AGGREGATE_2026_2_DATASET, resolveObservedAggregateCourseDemand } =
+        await import('./shared/academic-demand-aggregate-2026-2.mjs')
+      const { resolveDefaultTargetCapacity, syntheticTeachingMetadata } =
+        await import('./shared/academic-planning-policy.mjs')
+      const { PROTOTYPE_TEACHER_PROFILES } = await import('./shared/prototype-teacher-profiles.mjs')
+      const { prepareGeneratorInput } = await import('./backend/src/programacion-academica/generator-input.ts')
+
+      const catalog = createDemoCatalog()
+      const courses = catalog.courses.flatMap((course) => {
+        const demand = resolveObservedAggregateCourseDemand(course, OBSERVED_AGGREGATE_2026_2_DATASET)
+        if (demand.estimationBasis !== 'course-history' || demand.baseDemand === 0) return []
+        return [{
+          courseId: course.courseId,
+          cycle: course.cycle,
+          estimatedDemand: demand.baseDemand,
+          targetCapacity: resolveDefaultTargetCapacity(course.courseId, demand),
+          weeklySessions: course.planningPatterns.find(({ id }) => id === 'pattern-1').weeklySessions,
+          deliveryMode: 'continuous',
+        }]
+      })
+      const selectedCourseIds = new Set(courses.map(({ courseId }) => courseId))
+      const teachers = catalog.referenceTeachers.flatMap(({ id, courseIds }, index) => {
+        const eligibleCourses = courseIds.filter((courseId) => selectedCourseIds.has(courseId))
+        return eligibleCourses.length ? [{
+          id, courseIds: eligibleCourses, maxWeeklyMinutes: 600, availability: catalog.windows,
+          ...syntheticTeachingMetadata(index),
+        }] : []
+      })
+      const rooms = catalog.referenceRooms.map(({ id, capacity, kind }) => ({
+        id, capacity, kind, availability: catalog.windows,
+      }))
+      const planningPolicy = {
+        revision: 'FISI-PLANNING-1', period: '2027-I', allowAfternoon: false, allowSaturday: false,
+      }
+      const { schedule, requirements } = prepareGeneratorInput({
+        courses, teachers, rooms, compatibleGroups: [], windows: catalog.windows,
+        startStepMinutes: catalog.startStepMinutes, maxExplorations: catalog.maxExplorations,
+        allocationPolicy: 'preferences', planningPolicy,
+      })
+      console.log(JSON.stringify({
+        courses, teachers, rooms, sections: schedule.sections, requirements,
+        windows: catalog.windows, startStepMinutes: catalog.startStepMinutes, planningPolicy,
+        ordinaryTeacherIds: PROTOTYPE_TEACHER_PROFILES.filter(({ regime }) => regime === 'ordinario').map(({ id }) => id),
+      }))
+    ''')
+    ordinary_teacher_ids = frozenset(data.pop('ordinaryTeacherIds'))
+    request = SolveScheduleRequest.model_validate({
+        **data,
+        'allocationPolicy': 'preferences',
+        'maxTimeSeconds': 2.5,
+    })
+    return request, ordinary_teacher_ids
+
+
+@pytest.mark.parametrize(('extend_windows', 'raise_ordinary_load', 'complete_sections'), [
+    (False, False, 105),
+    (True, False, 120),
+    (True, True, 121),
+], ids=['base', 'afternoon-and-saturday', 'afternoon-saturday-and-12-hour-load'])
+def test_observed_demand_2026_2_coverage(observed_demand_request, extend_windows, raise_ordinary_load, complete_sections):
+    baseline, ordinary_teacher_ids = observed_demand_request
+    request = baseline.model_copy(deep=True)
+    if extend_windows:
+        request.planningPolicy.allowAfternoon = True
+        request.planningPolicy.allowSaturday = True
+        request.windows.append(TimeInterval(day=6, startMinute=8 * 60, endMinute=13 * 60))
+    if raise_ordinary_load:
+        for teacher in request.teachers:
+            if teacher.id in ordinary_teacher_ids:
+                teacher.maxWeeklyMinutes = 12 * 60
+
+    result = solve_academic_schedule(request)
+
+    assert (len(request.courses), len(request.sections), len(request.requirements)) == (50, 121, 232)
+    assert_hard_constraints(request, result)
+    assigned_ids = {assignment.id for assignment in result.assignments}
+    incomplete_section_ids = {item.sectionId for item in request.requirements if item.id not in assigned_ids}
+    assert len(request.sections) - len(incomplete_section_ids) == complete_sections
 
 
 def test_scale_useful_within_advisor_budget(scale_request):

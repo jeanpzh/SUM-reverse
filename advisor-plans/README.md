@@ -34,6 +34,7 @@ File numbers are identifiers, not the order. Execute top to bottom.
 | 4 | 005 | Timetable result bar states each fact once | P2 | S | — | DONE — Sol 2026-11-09; confirmation, deduplicated result and narrow live region; build/lint pass |
 | 5 | 004 | Planning screens use one type scale defined as tokens | P2 | M | 002, 001, 003, 005 | DONE — Sol 2026-11-09; 145 literals converted, census empty; build/lint/static contrast pass |
 | 6 | 006 | Acceptance scripts drive the redesigned interface | P1 | M | all of the above | DONE — Sol 2026-11-09; selectors migrated, syntax/lint pass; 12 combined synthetic acceptance checks pass in separate core/reflow runs; individual legacy suites not all executed (see validation record) |
+| 7 | 008 | Riesgos medios (R25, R06…) y escalado a otras escuelas y planes de estudio | P1 | L | — (Fase 0: R0, A2, A1, B1) | TODO — escrito 2026-12-07 sobre `d0bf119`; fases 1–2 son condiciones previas a un eventual piloto |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 

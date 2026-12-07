@@ -6,6 +6,7 @@ import type { AcademicCatalog, AcademicProposal } from '../data/academicScheduli
 import {
   academicSectionLabel,
   aggregateAcademicBlocks,
+  explainPendingSections,
   formatAcademicMinute,
   normalizeAcademicSearch,
 } from '../data/academicScheduling'
@@ -49,6 +50,7 @@ export function PlanningSectionsTable({
   }, [selectedSectionId])
 
   const blocks = useMemo(() => aggregateAcademicBlocks(proposal), [proposal])
+  const pendingExplanations = useMemo(() => explainPendingSections(proposal), [proposal])
 
   const blocksBySection = useMemo(() => {
     const map = new Map<string, typeof blocks>()
@@ -166,6 +168,8 @@ export function PlanningSectionsTable({
                   {group.sections.map((section) => {
                     const isSelected = selectedSectionId === section.sectionId
                     const sBlocks = blocksBySection.get(section.sectionId) ?? []
+                    const causes = pendingExplanations.get(section.sectionId) ?? []
+                    const causeLabels = [...new Set(causes.map(({ label }) => label))]
                     const isPending = sBlocks.length === 0
                     const isPartial = !isPending && proposal.pending.some((item) => item.sectionId === section.sectionId)
                     const isAdjusted = proposal.manuallyAdjustedSectionIds?.includes(section.sectionId)
@@ -235,6 +239,9 @@ export function PlanningSectionsTable({
                             {isPending ? 'Pendiente' : isPartial ? 'Parcial' : 'Completa'}
                             {isAdjusted && <span className="planning-meta"> · Ajustada</span>}
                           </span>
+                          {causeLabels.length > 0 && (
+                            <p className="planning-sections__pending-cause">{causeLabels.join(' · ')}</p>
+                          )}
                         </TableCell>
 
                       </TableRow>

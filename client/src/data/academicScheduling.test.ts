@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ACADEMIC_API, ACADEMIC_REVISION } from '../../../shared/programacion-academica-api.mjs'
+import { explainPendingSections, type AcademicProposal } from './academicScheduling.ts'
 import { academicPlanningErrorMessage, adjustAcademicProposal, calculatePresentedSections, createAcademicProposal, estimateAcademicDemand, fetchAcademicCatalog, fetchAcademicDrafts, saveAcademicDraft, resumeAcademicDraft, submitAcademicTeacherReview, respondAcademicTeacherReview, formatAcademicInterval, isAcademicSchedulingEnabled, isAcademicSchedulingRoute, isLocalAcademicArea, academicSectionLabel, toAcademicScheduleEvents, aggregateAcademicBlocks, academicSectionCoverage, fetchAcademicReleasePreview, approveAcademicDraft, publishAcademicDraft, forkAcademicDraft, fetchAcademicPublications, fetchAcademicPublication, fetchCurrentAcademicPublication, createAcademicPlanningDefaults, filterAcademicResources, buildAcademicPlanningRequest, getPlanningDefaults, selectObservedOfferCourseIds, PLANNING_LIMITS } from './academicScheduling.ts'
 
 const catalog = {
@@ -25,6 +26,78 @@ const proposal = {
   counts: { sections: 1, requiredSessions: 1, scheduledSessions: 1 },
   stats: { exploredCandidates: 1, candidateVisits: 1, backtracks: 0, limitReason: null },
 }
+
+const pendingProposal: AcademicProposal = {
+  ...proposal,
+  status: 'impossible',
+  pending: [{ sessionId: 'CS101-P1', sectionId: 'A', courseId: 'CS101', durationMinutes: 60 }],
+  coverageComplete: false,
+  counts: { sections: 1, requiredSessions: 2, scheduledSessions: 1 },
+}
+
+test('joins a pending component to its scheduling constraint and offers an option to evaluate', () => {
+  const diagnostic = { code: 'NO_SCHEDULING_WINDOW', message: 'No hay franjas para el bloque.', sessionIds: ['CS101-P1'] }
+  const result = explainPendingSections({ ...pendingProposal, diagnostics: [diagnostic] })
+  assert.deepEqual(result.get('A'), [{
+    ...diagnostic,
+    label: 'Sin franja disponible',
+    possibleAdjustment: 'Evaluar si una excepción de franja, como habilitar la tarde, permite ubicar los bloques.',
+  }])
+})
+
+test('groups each cause by section while keeping the affected components and ignoring assigned or unknown sessions', () => {
+  const pending = [
+    ...pendingProposal.pending,
+    { sessionId: 'CS101-P2', sectionId: 'A', courseId: 'CS101', durationMinutes: 60 },
+    { sessionId: 'CS102-P1', sectionId: 'B', courseId: 'CS102', durationMinutes: 90 },
+  ]
+  const diagnostics = [
+    { code: 'NO_SCHEDULING_WINDOW', message: 'Sin ventana.', sessionIds: ['CS101-P1', 'CS101-P1', 'CS102-P1', 'UNKNOWN'] },
+    { code: 'TEACHER_CAPACITY_SHORTFALL', message: 'Capacidad insuficiente.', sessionIds: ['CS101-P1', 'CS101-P2'] },
+    { code: 'NO_COMPATIBLE_ROOM', message: 'Sin ambiente.', sessionIds: ['CS101-L1'] },
+  ]
+  const result = explainPendingSections({ ...pendingProposal, pending, diagnostics })
+  const specificCauses = (sectionId: string) => result.get(sectionId)?.map(({ code, sessionIds }) => [code, sessionIds])
+  assert.deepEqual(specificCauses('A'), [
+    ['NO_SCHEDULING_WINDOW', ['CS101-P1']],
+    ['TEACHER_CAPACITY_SHORTFALL', ['CS101-P1', 'CS101-P2']],
+  ])
+  assert.deepEqual(specificCauses('B'), [['NO_SCHEDULING_WINDOW', ['CS102-P1']]])
+})
+
+test('reports missing causes explicitly even when the engine sends a proposal-wide partial summary', () => {
+  const diagnostics = [
+    { code: 'PARTIAL_PROPOSAL', message: 'Quedan sesiones pendientes.', sessionIds: ['CS101-P1'] },
+    { code: 'NO_QUALIFIED_TEACHER', message: 'Sin docente.', sessionIds: ['UNKNOWN'] },
+  ]
+  const result = explainPendingSections({ ...pendingProposal, diagnostics })
+  assert.deepEqual(result.get('A'), [{
+    code: 'UNEXPLAINED',
+    message: 'El motor no emitió un diagnóstico específico para este componente.',
+    sessionIds: ['CS101-P1'],
+    label: 'Sin causa específica registrada',
+  }])
+})
+
+test('keeps a search limit distinct from an infeasible schedule and offers no unverified adjustment', () => {
+  const diagnostic = { code: 'SEARCH_LIMIT', message: 'Se alcanzó el límite.', sessionIds: ['CS101-P1'] }
+  const result = explainPendingSections({ ...pendingProposal, status: 'search-limit', diagnostics: [diagnostic] })
+  assert.deepEqual(result.get('A'), [{ ...diagnostic, label: 'Límite de búsqueda alcanzado' }])
+})
+
+test('produces no section explanations for complete or invalid-input proposals', () => {
+  const invalid: AcademicProposal = {
+    ...pendingProposal,
+    status: 'invalid-input',
+    sections: [],
+    assignments: [],
+    pending: [],
+    diagnostics: [{ code: 'INVALID_INPUT', message: 'Demanda inválida.', sessionIds: [] }],
+    counts: { sections: 0, requiredSessions: 0, scheduledSessions: 0 },
+  }
+  assert.equal(explainPendingSections(proposal).size, 0)
+  assert.equal(explainPendingSections(invalid).size, 0)
+})
 
 const draftId = '123e4567-e89b-42d3-a456-426614174000'
 const emptyWorkspace = { schoolId: 'SISTEMAS' as const, academicPeriod: '2027-I' as const,

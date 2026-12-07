@@ -40,13 +40,15 @@ export function subtractAcademicIntervals(availability: readonly AcademicInterva
 export function mergeCourseWindowConstraint(previous: AcademicCourseWindowConstraint | undefined, patch: AcademicCourseWindowConstraint): AcademicCourseWindowConstraint
 export function validateCourseWindowConstraint(value: unknown, path?: string): asserts value is AcademicCourseWindowConstraint
 export type AcademicWeeklySession = { id: string; durationMinutes: number; type?: string }
+export type AcademicCohortScope = { schoolId: string; planId: string } | { schoolId?: never; planId?: never }
+export function readAcademicCohortScope(value: { schoolId?: unknown; planId?: unknown }, path: string): AcademicCohortScope
 export type AcademicHistory = { sections: Array<{ sectionId: string; capacity: number; sessions: Array<AcademicInterval & { room: string; teacherId: string; teacherName?: string; type: string }> }> }
 export type AcademicCatalog = {
   revision: string
   source?: { kind: string; reference: string; sourcePeriod: string; planningPeriod: string; assumptions: string }
   referenceTeachers?: Array<{ id: string; name: string; courseIds: string[] }>
   referenceRooms?: Array<{ id: string; name: string; capacity: number; kind: 'classroom' | 'laboratory'; pavilion: 'AP' | 'NP' }>
-  courses: Array<{ courseId: string; name: string; estimatedDemand: number; targetCapacity: number; weeklySessions: AcademicWeeklySession[]; cycle?: number; credits?: number; history?: AcademicHistory; planningPatterns?: Array<{ id: string; label: string; weeklySessions: AcademicWeeklySession[] }> }>
+  courses: Array<AcademicCohortScope & { courseId: string; name: string; estimatedDemand: number; targetCapacity: number; weeklySessions: AcademicWeeklySession[]; cycle?: number; credits?: number; history?: AcademicHistory; planningPatterns?: Array<{ id: string; label: string; weeklySessions: AcademicWeeklySession[] }> }>
   teachers: AcademicTeacherResource[]
   rooms: AcademicRoomResource[]
   windows: AcademicInterval[]
@@ -61,7 +63,7 @@ export type AcademicProposal = {
   createdAt: string
   expiresAt: string
   status: 'complete' | 'impossible' | 'search-limit' | 'invalid-input'
-  sections: Array<{ sectionId: string; courseId: string; courseName: string; capacity: number; deliveryMode?: 'continuous' | 'split' }>
+  sections: Array<AcademicCohortScope & { sectionId: string; courseId: string; courseName: string; capacity: number; deliveryMode?: 'continuous' | 'split' }>
   assignments: Array<AcademicInterval & { sessionId: string; sectionId: string; courseId: string; courseName: string; teacherId: string; teacherName: string; roomId: string; roomName: string; sessionType?: string }>
   pending: Array<{ sessionId: string; sectionId: string; courseId: string; durationMinutes: number }>
   diagnostics: Array<{ code: string; message: string; sessionIds: string[] }>

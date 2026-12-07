@@ -4,6 +4,7 @@ import json
 import time
 import pytest
 from hypothesis import given, settings, strategies as st
+from pydantic import ValidationError
 
 from advisor_agent import run_cpsat_dry_run
 from assistant.contracts import Budget, Constraint, ConversationContext, ToolRejected, TurnContext
@@ -141,6 +142,65 @@ def _build_small_solve_request(num_sections: int = 6) -> SolveScheduleRequest:
         planningPolicy=PlanningPolicyInput(period="2027-I", allowAfternoon=False, allowSaturday=False),
         maxTimeSeconds=2.0,
     )
+
+
+_cohort_scope = st.none() | st.tuples(
+    st.sampled_from(["SIS", "ISW", "SIS:ISW"]),
+    st.sampled_from(["2018", "2023", "ISW:2018"]),
+)
+
+
+@pytest.mark.parametrize("scope", [
+    {"schoolId": "SIS"},
+    {"schoolId": " SIS", "planId": "2023"},
+    {"schoolId": None, "planId": None},
+])
+def test_section_requires_two_valid_scope_ids(scope) -> None:
+    with pytest.raises(ValidationError):
+        SectionInput.model_validate({"id": "S1", "courseId": "C1", "capacity": 40, **scope})
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    left=_cohort_scope, right=_cohort_scope, same_cycle=st.booleans(),
+    shared_resource=st.sampled_from(["none", "teacher", "room"]),
+    delivery_mode=st.sampled_from(["continuous", "split"]), preserve=st.booleans(),
+)
+def test_solver_only_blocks_same_cohort_or_shared_resource(
+    left, right, same_cycle, shared_resource, delivery_mode, preserve,
+) -> None:
+    request = _build_small_solve_request(2)
+    interval = TimeInterval(day=1, startMinute=540, endMinute=660)
+    request.windows = [interval]
+    request.rooms = request.rooms[:1 if shared_resource == "room" else 2]
+    for room in request.rooms:
+        room.availability = [interval]
+    for teacher in request.teachers:
+        teacher.availability = [interval]
+    if shared_resource == "teacher":
+        request.teachers = request.teachers[:1]
+        request.teachers[0].courseIds = [course.courseId for course in request.courses]
+
+    for index, (scope, section, course) in enumerate(zip((left, right), request.sections, request.courses)):
+        section.cycle = course.cycle = 3 if index == 0 or same_cycle else 4
+        course.deliveryMode = delivery_mode
+        if scope is not None:
+            section.schoolId, section.planId = scope
+            course.schoolId, course.planId = scope
+
+    if preserve:
+        first = request.requirements[0]
+        request.preserveExistingAssignments = True
+        request.existingAssignments = [AssignmentOutput(
+            id=first.id, sectionId=first.sectionId, teacherId=request.teachers[0].id,
+            roomId=request.rooms[0].id, interval=interval, sessionType=first.type,
+        )]
+
+    result = solve_academic_schedule(request)
+    cohort_conflict = same_cycle and left == right
+    assert len(result.assignments) == (1 if cohort_conflict or shared_resource != "none" else 2)
+    if preserve:
+        assert result.assignments[0] == request.existingAssignments[0]
 
 
 def test_solver_enforces_course_window_constraint() -> None:

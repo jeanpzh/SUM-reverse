@@ -1,5 +1,6 @@
-import type { AcademicSchedule, ScheduleIssue, ScheduleValidation, TimeInterval } from './schedule.types.js'
+import type { AcademicSchedule, AcademicSection, ScheduleIssue, ScheduleValidation, TimeInterval } from './schedule.types.js'
 import { THESIS_COURSE_IDS } from '../../../shared/academic-planning-policy.mjs'
+import { readAcademicCohortScope } from '../../../shared/programacion-academica-api.mjs'
 
 type Row = Record<string, unknown>
 export type DayIntervals = Array<Array<[number, number]>>
@@ -60,7 +61,7 @@ const CATALOG_DEFS: ReadonlyArray<{
   {
     key: 'sections',
     required: ['id', 'courseId', 'capacity'],
-    allowed: new Set(['id', 'courseId', 'capacity', 'cycle', 'ordinal']),
+    allowed: new Set(['id', 'courseId', 'capacity', 'cycle', 'ordinal', 'schoolId', 'planId']),
     idFields: ['id', 'courseId'],
     hasCourseIds: false, hasAvailability: false, hasCapacity: true, hasMaxWeeklyMinutes: false, hasInterval: false,
   },
@@ -84,6 +85,14 @@ const CATALOG_DEFS: ReadonlyArray<{
 export function intervalsOverlap(left: unknown, right: unknown): boolean {
   if (!interval(left) || !interval(right)) throw new TypeError('interval: día o minutos inválidos')
   return overlaps(left, right)
+}
+
+export function sectionCohortKey(section: AcademicSection): string | undefined {
+  const { cycle, ordinal, schoolId, planId } = section
+  if (cycle === undefined || ordinal === undefined) return undefined
+  return schoolId === undefined
+    ? `${cycle}:${ordinal}`
+    : JSON.stringify([schoolId, planId, cycle, ordinal])
 }
 
 export function overlaps(left: TimeInterval, right: TimeInterval): boolean {
@@ -227,6 +236,8 @@ export function validateAcademicSchedule(value: unknown, options: { planningPoli
         if (row.cycle !== undefined && !integer(row.cycle, 1, 10)) invalid(`${path}.cycle`, 'Ciclo entre 1 y 10 requerido')
         if (row.ordinal !== undefined && !integer(row.ordinal, 1, 128)) invalid(`${path}.ordinal`, 'Ordinal de sección inválido')
         if ((row.cycle === undefined) !== (row.ordinal === undefined)) invalid(path, 'Ciclo y ordinal deben declararse juntos')
+        try { readAcademicCohortScope(row, path) }
+        catch (error) { invalid(path, error instanceof Error ? error.message : 'Ámbito de cohorte inválido') }
       }
       if (def.hasMaxWeeklyMinutes && !integer(row.maxWeeklyMinutes, 0)) invalid(`${path}.maxWeeklyMinutes`, 'Carga máxima entera no negativa requerida')
       if (def.hasInterval && !interval(row.interval)) invalid(`${path}.interval`, 'Intervalo inválido')
@@ -252,6 +263,7 @@ export function validateAcademicSchedule(value: unknown, options: { planningPoli
     roomCalendars.set(r.id, indexAvailability(r.availability))
   }
   const sections = new Map(schedule.sections.map((item) => [item.id, item]))
+  const cohortKeys = new Map(options.planningPolicy ? schedule.sections.map((item) => [item.id, sectionCohortKey(item)]) : [])
   const missing = (type: ScheduleIssue['resourceType'], resourceId: string, assignments: string[], field: string) =>
     add('RESOURCE_NOT_FOUND', type, resourceId, assignments, 'La referencia no existe en el catálogo', field)
 
@@ -357,6 +369,7 @@ export function validateAcademicSchedule(value: unknown, options: { planningPoli
       const aEnd = a.interval.endMinute
       const aSection = sections.get(a.sectionId)
       const aCourse = aSection?.courseId
+      const aCohort = cohortKeys.get(a.sectionId)
       const aGroups = aCourse ? groupsByCourse.get(aCourse) : undefined
       for (let right = left + 1; right < dayItems.length; right++) {
         const rightEntry = dayItems[right]!
@@ -368,10 +381,8 @@ export function validateAcademicSchedule(value: unknown, options: { planningPoli
         if (a.sectionId === b.sectionId && sections.has(a.sectionId)) add('SECTION_CONFLICT', 'section', a.sectionId, pair, 'La sección tiene sesiones simultáneas')
         const bSection = sections.get(b.sectionId)
         const bCourse = bSection?.courseId
-        if (options.planningPolicy && aCourse && bCourse && aCourse !== bCourse && aSection?.cycle !== undefined
-          && aSection.cycle === bSection?.cycle && aSection.ordinal === bSection.ordinal) {
-          add('COHORT_CONFLICT', 'group', `cohort:${aSection.cycle}:${aSection.ordinal}`, pair,
-            'Cursos del mismo ciclo y ordinal de sección no pueden cruzarse')
+        if (aCohort !== undefined && aCourse !== bCourse && aCohort === cohortKeys.get(b.sectionId)) {
+          add('COHORT_CONFLICT', 'group', `cohort:${aCohort}`, pair, 'Cursos de la misma cohorte no pueden cruzarse')
         }
         if (aGroups && bCourse && aCourse !== bCourse) {
           for (let g = 0; g < aGroups.length; g++) {
