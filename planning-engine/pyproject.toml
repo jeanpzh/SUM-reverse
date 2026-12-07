@@ -20,3 +20,9 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "uvicorn[standard]>=0.54.0",
 ]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.27",
+    "z3-solver>=5.4.1.0",
+]

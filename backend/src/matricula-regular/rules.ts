@@ -219,7 +219,7 @@ export function evaluateSubmissionRules(input: RuleInput): RuleEvaluation {
     ? actor.failedCourses.filter((item) => item.failures > 0)
     : []
   const threeFailureCases = failed.filter((item) => item.failures === 3)
-  const fourFailureCases = failed.filter((item) => item.failures === 4)
+  const fourFailureCases = failed.filter((item) => item.failures >= 4)
   const twoFailureCases = failed.filter((item) => item.failures === 2)
   const knownFourthBranches = threeFailureCases.length + fourFailureCases.length
   const unresolvedBranch = knownFourthBranches > 1
@@ -279,11 +279,8 @@ export function evaluateSubmissionRules(input: RuleInput): RuleEvaluation {
   }
 
   if (fourFailureCases.length > 0 && !unresolvedBranch) {
-    const eligibilityState = actor.institutional.eligibility
-    if (eligibilityState === 'unmet') {
+    if (actor.institutional.eligibility === 'unmet') {
       addCause(causes, 'ACADEMIC_INELIGIBILITY', repetitionSource, fourFailureCases.map(({ courseId }) => courseId))
-    } else if (eligibilityState === 'unknown') {
-      addGap(gaps, 'REPETITION_OR_AUTHORIZATION_UNKNOWN', repetitionSource, fourFailureCases.map(({ courseId }) => courseId))
     } else {
       addGap(gaps, 'REPETITION_OR_AUTHORIZATION_UNKNOWN', repetitionSource, fourFailureCases.map(({ courseId }) => courseId))
     }

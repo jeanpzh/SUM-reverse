@@ -1,3 +1,4 @@
+import path from 'node:path'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { defineConfig, loadEnv } from 'vite'
@@ -49,6 +50,11 @@ export default defineConfig(({ mode }) => {
     '/api': createLoopbackProxy(sumTarget),
   }
   return {
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, './src'),
+    },
+  },
   server: {
     allowedHosts: ['.ts.net'],
     proxy: proxyRoutes,

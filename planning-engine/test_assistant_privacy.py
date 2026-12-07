@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+from advisor import build_deterministic_analysis
+from assistant.privacy import build_privacy_gate, fold
+from test_assistant_tools import HERRERA, MENDOZA, QUISPE_DRAFT, QUISPE_REF, synthetic_proposal
+
+
+def _gate():
+    proposal = synthetic_proposal()
+    return proposal, build_privacy_gate(proposal)
+
+
+def test_aliases_match_deterministic_analysis_codec():
+    proposal, gate = _gate()
+    codec = build_deterministic_analysis(proposal)[3]
+    for t_id, alias in codec._id_to_alias.items():
+        assert gate.alias_for(t_id) == alias
+        assert gate.resolve_alias(alias) == t_id
+
+
+def test_titles_case_and_typos_map_to_unique_alias():
+    _, gate = _gate()
+    alias = gate.alias_for(HERRERA)
+    for text in ("doctor herrera", "Prof. HERRERA", "dr. herera", "Dra Hérrera", "profesora Ana Herrera Salas"):
+        out = gate.pseudonymize_text(text)
+        assert out == alias, (text, out)
+
+
+def test_names_inside_sentences_are_replaced_and_titles_dropped():
+    _, gate = _gate()
+    alias = gate.alias_for(HERRERA)
+    out = gate.pseudonymize_text("¿Puedo subir al Prof. Herrera a 16 h en Arquitectura Avanzada?")
+    assert alias in out
+    assert "herrera" not in fold(out)
+    assert "Prof" not in out
+    assert "Arquitectura Avanzada" in out
+    assert gate.pseudonymize_text("Carlos Méndoza dicta poco") == f"{gate.alias_for(MENDOZA)} dicta poco"
+
+
+def test_shared_surname_yields_ambiguous_token_with_both_candidates():
+    _, gate = _gate()
+    out = gate.pseudonymize_text("sube la carga del profesor Quispe")
+    assert "quispe" not in fold(out)
+    token = next(w for w in out.split() if w.startswith("DOCENTE_AMBIGUO_"))
+    assert sorted(gate.ambiguous_candidates(token)) == sorted([QUISPE_DRAFT, QUISPE_REF])
+    assert gate.resolve_alias(token) is None
+    assert gate.pseudonymize_text("quispe") == token
+    assert gate.pseudonymize_text("Luis Quispe Rojas") == gate.alias_for(QUISPE_DRAFT)
+    assert gate.pseudonymize_text("Ing. Quispe Rojas") == gate.alias_for(QUISPE_DRAFT)
+    assert gate.pseudonymize_text("María Quispe") == gate.alias_for(QUISPE_REF)
+    assert gate.pseudonymize_text("las salas de laboratorio") == "las salas de laboratorio"
+    assert gate.pseudonymize_text("Prof. Salas") == gate.alias_for(HERRERA)
+
+
+def test_rehydrate_inverts_aliases_and_ids_are_hidden():
+    proposal, gate = _gate()
+    text = f"Mover a {HERRERA} y a Carlos Mendoza"
+    pseudo = gate.pseudonymize_text(text)
+    assert HERRERA not in pseudo and "Mendoza" not in pseudo
+    back = gate.rehydrate_text(pseudo)
+    assert "Ana Herrera Salas" in back and "Carlos Mendoza" in back
+
+
+def test_sanitize_is_deep_and_keeps_structural_keys():
+    _, gate = _gate()
+    payload = {"teacherId": HERRERA, "items": [{"name": "Carlos Mendoza"}], "Carlos Mendoza": 1}
+    out = gate.sanitize(payload)
+    blob = repr(out)
+    assert HERRERA not in blob and "Mendoza" not in blob
+    assert "teacherId" in out and "items" in out
+
+
+def test_no_proposal_gate_is_identity():
+    gate = build_privacy_gate(None)
+    assert gate.pseudonymize_text("doctor herrera") == "doctor herrera"
+    assert gate.resolve_alias("DOCENTE_001") is None
+
+
+def test_surname_first_names_with_comma_are_matched():
+    from assistant.privacy import AssistantPrivacyGate
+
+    gate = AssistantPrivacyGate({"TCH-X1": "HERRERA SALAS, ANA", "TCH-X2": "PÉREZ GÓMEZ, JUAN"})
+    alias = gate.alias_for("TCH-X1")
+    for text in ("doctor herrera", "Prof. HERRERA", "dr. herera", "Ana Herrera", "Herrera Salas Ana"):
+        assert gate.pseudonymize_text(text) == alias, text
+    assert gate.pseudonymize_text("Juan Pérez") == gate.alias_for("TCH-X2")
+
+
+def test_given_names_alone_are_masked_without_comma():
+    _, gate = _gate()
+    assert gate.pseudonymize_text("Carlos dicta") == f"{gate.alias_for(MENDOZA)} dicta"
+    assert gate.pseudonymize_text("en julio") == "en julio"

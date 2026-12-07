@@ -1,41 +1,125 @@
-import { Maximize2, Minimize2, MessageSquare, X } from 'lucide-react'
-import type { PlanningPeriod } from '../data/academicScheduling'
-import { Button } from '../components/ui/Button'
-import { PlanningNormativeChat } from './PlanningNormativeChat'
-import type { NormativeChat } from './useNormativeChat'
+import { useRef } from 'react'
+import { Button } from '@/components/ui/chatcn/button'
+import { RotateCcwIcon } from '@/lib/chatcn-icons'
+import { academicSectionCoverage, type PlanningPeriod } from '../data/academicScheduling'
+import { MiniChat, type MiniChatStatus } from '../components/ui/MiniChat'
+import { PlanningAssistantPanel } from './PlanningAssistantPanel'
+import type { PlanningAssistant } from './usePlanningAssistant'
 import './PlanningContextPanel.css'
 
-export interface PlanningContextPanelProps {
+interface PlanningContextPanelProps {
   academicPeriod: PlanningPeriod
-  chat: NormativeChat
-  expanded: boolean
-  onExpandedChange: (expanded: boolean) => void
+  assistant: PlanningAssistant
+  display: 'closed' | 'window' | 'pill'
+  inspectorDocked?: boolean
+  onClearFocusedSection?: () => void
+  onMinimize: () => void
+  onRestore: () => void
   onClose: () => void
 }
 
-export function PlanningContextPanel({ academicPeriod, chat, expanded, onExpandedChange, onClose }: PlanningContextPanelProps) {
+export function PlanningContextPanel({
+  academicPeriod,
+  assistant,
+  display,
+  inspectorDocked = false,
+  onClearFocusedSection,
+  onMinimize,
+  onRestore,
+  onClose,
+}: PlanningContextPanelProps) {
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  const coverage = assistant.proposal ? academicSectionCoverage(assistant.proposal) : null
+  const incomplete = coverage ? coverage.partial + coverage.pending : 0
+  const contextStatus = assistant.proposal
+    ? incomplete > 0
+      ? `${incomplete} pend.`
+      : 'Completo'
+    : null
+  const contextTone = assistant.proposal ? (incomplete > 0 ? 'warn' : 'ok') : 'neutral'
+
+  const latestTurn = assistant.turns.at(-1)
+  const status: MiniChatStatus = assistant.loading
+    ? 'submitted'
+    : latestTurn?.error
+      ? 'error'
+      : 'ready'
+
+  const lastAnswerLine = latestTurn?.response?.answer
+    .split('\n')
+    .map((line) => line.replace(/[*_`#]/g, '').trim())
+    .filter(Boolean)
+    .at(-1)
+
+  const pillText = assistant.loading
+    ? 'Analizando…'
+    : latestTurn?.error
+      ? 'No se pudo responder'
+      : latestTurn?.cancelled
+        ? 'Consulta detenida'
+        : lastAnswerLine || 'Asistente de planificación'
+
   return (
-    <section className="planning-copilot" aria-label="Asistente normativo">
-      <header className="planning-copilot__header">
-        <span className="planning-copilot__title">
-          <MessageSquare className="size-4 text-muted-foreground" aria-hidden="true" />
-          <span>Asistente normativo</span>
+    <MiniChat
+      title="Asistente"
+      accessibleTitle="asistente de planificación"
+      status={status}
+      pillText={pillText}
+      avoidRightEdge={inspectorDocked}
+      hidden={display === 'closed'}
+      collapsed={display === 'pill'}
+      onCollapsedChange={(next) => (next ? onMinimize() : onRestore())}
+      onClose={onClose}
+      inputRef={inputRef}
+      windowId="planning-assistant-window"
+      titleId="planning-assistant-title"
+      bodyId="planning-chat-body"
+      className="planning-copilot"
+      pillClassName="planning-copilot__pill"
+      headerBadge={
+        <span className="planning-copilot__context-pill" data-tone={contextTone}>
+          {contextTone !== 'neutral' && <span className="planning-copilot__context-dot" aria-hidden="true" />}
+          <span className="planning-copilot__context-period">{academicPeriod}</span>
+          {contextStatus && (
+            <>
+              <span className="planning-copilot__context-sep" aria-hidden="true">·</span>
+              <span>{contextStatus}</span>
+            </>
+          )}
         </span>
-        <div className="planning-copilot__controls">
-          <Button variant="ghost" size="icon" type="button"
-            aria-label={expanded ? 'Restaurar tamaño' : 'Expandir al ancho completo'}
-            title={expanded ? 'Restaurar tamaño' : 'Expandir al ancho completo'}
-            onClick={() => onExpandedChange(!expanded)}>
-            {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+      }
+      headerActions={
+        assistant.turns.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            type="button"
+            aria-label="Nueva conversación"
+            title="Nueva conversación"
+            onClick={assistant.clear}
+          >
+            <RotateCcwIcon aria-hidden="true" />
           </Button>
-          <Button variant="ghost" size="icon" type="button" aria-label="Cerrar asistente" title="Cerrar asistente" onClick={onClose}>
-            <X className="size-4" />
-          </Button>
-        </div>
-      </header>
-      <div id="planning-chat-body" className="planning-copilot__body">
-        <PlanningNormativeChat academicPeriod={academicPeriod} chat={chat} />
-      </div>
-    </section>
+        ) : null
+      }
+      labels={{
+        moveBar: 'Arrastra o usa las flechas para mover',
+        minimize: 'Minimizar asistente',
+        close: 'Cerrar asistente',
+        openPrefix: 'Abrir',
+        answering: 'Analizando…',
+        failed: 'No se pudo responder',
+        tryAgain: 'Reintentar',
+      }}
+    >
+      <PlanningAssistantPanel
+        academicPeriod={academicPeriod}
+        assistant={assistant}
+        inputRef={inputRef}
+        onClearFocusedSection={onClearFocusedSection}
+        onMinimize={onMinimize}
+      />
+    </MiniChat>
   )
 }

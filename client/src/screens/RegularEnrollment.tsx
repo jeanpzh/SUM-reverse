@@ -1,31 +1,27 @@
 import { EnrollmentCalendarPanel } from '../components/EnrollmentCalendarPanel'
-import { CourseSelectionPanel } from '../components/CourseSelectionPanel'
 import { AcademicRequirementsPanel } from '../components/AcademicRequirementsPanel'
-import { EnrollmentResultDialog } from '../components/EnrollmentResultDialog'
 import { PreEnrollmentPanel } from '../components/PreEnrollmentPanel'
 import { SectionPickerDialog } from '../components/SectionPickerDialog'
 import { SumAlertDialog } from '../components/SumAlertDialog'
 import { SumEnrollmentNotices, SumEnrollmentTable } from '../components/SumEnrollmentTable'
 import { chooseSection, removeChoice } from '../data/sumEnrollmentTable'
 import { Outlet, useChildMatches, useNavigate } from '@tanstack/react-router'
-import { useState, useEffect, useCallback, useId, useRef, useSyncExternalStore } from 'react'
-import type { ReactNode, Ref } from 'react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
 import { PageTitle, StudentSummary } from '../components/Common'
-import { createMatriculaRegularApi, MatriculaRegularApiError } from '../data/matriculaRegular'
+import { createMatriculaRegularApi } from '../data/matriculaRegular'
 import type { MatriculaRegularContext } from '../data/matriculaRegular'
 import {
   createSubmissionFlow,
   INTENT_KEY_PREFIX,
   restoreIntent,
 } from '../data/matriculaRegularRecovery'
-import type { KeyValueStorage, PendingIntent, SubmitAttempt, UncertainReason } from '../data/matriculaRegularRecovery'
-import { formatOutcomeCauses, getDialogKind } from '../data/enrollmentResultDialog'
+import type { KeyValueStorage, PendingIntent, UncertainReason } from '../data/matriculaRegularRecovery'
+import { formatOutcomeCauses } from '../data/enrollmentResultDialog'
 import { REPORT_ROUTE_PATH, reportLinkFromOutcome } from '../data/regularEnrollmentReport'
 import { getLocalProfileActivation, localProfileSessionStore } from '../data/client'
 import { fetchIntentionImport } from '../data/prematricula-intention'
 import type { E2Identity } from '../data/prematricula'
 import type { E3ImportIssue } from '../../../shared/matricula-intention-import.mjs'
-import type { StudentSummaryData } from '../data/adapters'
 import type {
   MatriculaRegularChoice,
   MatriculaRegularEnvelope,
@@ -34,20 +30,6 @@ import type {
   MatriculaRegularSession,
 } from '../../../shared/matricula-regular.mjs'
 import './RegularEnrollment.css'
-
-interface AuthorizedActor {
-  readonly id: MatriculaRegularId
-  readonly label: string
-  readonly school: 'Sistemas' | 'Software'
-}
-
-const AUTHORIZED_SYNTHETIC_ACTORS: readonly AuthorizedActor[] = [
-  { id: 'SYN-SIS-A', label: 'SYN-SIS-A (Ingeniería de Sistemas - Estudiante A)', school: 'Sistemas' },
-  { id: 'SYN-SIS-B', label: 'SYN-SIS-B (Ingeniería de Sistemas - Estudiante B)', school: 'Sistemas' },
-  { id: 'SYN-SOFT-A', label: 'SYN-SOFT-A (Ingeniería de Software - Estudiante A)', school: 'Software' },
-  { id: 'SYN-SOFT-B', label: 'SYN-SOFT-B (Ingeniería de Software - Estudiante B)', school: 'Software' },
-]
-
 
 type Notice = { tone: 'info' | 'warning'; message: string }
 type UncertainReasonView = UncertainReason | 'conflict' | 'restored'
@@ -151,6 +133,10 @@ function LocalProfileEnrollmentScreen() {
   const [intentionImportBusy, setIntentionImportBusy] = useState(false)
   const [intentionImportNotice, setIntentionImportNotice] = useState<Notice | null>(null)
   const [intentionImportIssues, setIntentionImportIssues] = useState<E3ImportIssue[]>([])
+  const [pendingIntentionImport, setPendingIntentionImport] = useState<{
+    selection: MatriculaRegularChoice[]
+    issues: E3ImportIssue[]
+  } | null>(null)
   const [storage] = useState(browserStorage)
   const [flow] = useState(() => createSubmissionFlow({ api: createMatriculaRegularApi({ mode: 'local', publicAccess: import.meta.env.VITE_SUM_SIMULATOR === '1' }), storage }))
   const navigate = useNavigate()
@@ -171,6 +157,7 @@ function LocalProfileEnrollmentScreen() {
   const invalidateIntentionImport = useCallback(() => {
     intentionImportTokenRef.current += 1
     intentionImportControllerRef.current?.abort()
+    setPendingIntentionImport(null)
     intentionImportControllerRef.current = null
     intentionImportIdentityRef.current = null
     setIntentionImportBusy(false)
@@ -367,9 +354,11 @@ function LocalProfileEnrollmentScreen() {
       const choicesExist = result.selection.every((choice) => offeredCourses.get(choice.courseId)?.sections
         .some((section) => section.sectionId === choice.sectionId))
       if (!choicesExist) throw new Error('La respuesta incluye cursos o secciones que no están en la oferta activa; se conserva la selección actual.')
-      if (selectedChoicesRef.current.length > 0
-        && !window.confirm('Cargar la intención reemplazará toda la selección actual de matrícula. ¿Continuar?')) return
       if (!requestIsCurrent()) return
+      if (selectedChoicesRef.current.length > 0) {
+        setPendingIntentionImport({ selection: result.selection, issues: result.issues })
+        return
+      }
       updateSelectedChoices(result.selection)
       setIntentionImportIssues(result.issues)
       setIntentionImportNotice({ tone: 'info', message: `Se cargaron ${result.selection.length} sección(es) compatibles de la intención. Revisa la selección antes de continuar.` })
@@ -539,6 +528,21 @@ function LocalProfileEnrollmentScreen() {
           <p><strong>La Matrícula se registró exitosamente. Lo estamos redireccionando a su reporte de matrícula.</strong></p>
         </SumAlertDialog>
       )}
+      {pendingIntentionImport && (
+        <SumAlertDialog kind="warning" onDismiss={() => setPendingIntentionImport(null)}
+          actions={<>
+            <button type="button" className="sum-button sum-button--danger" onClick={() => setPendingIntentionImport(null)}>CANCELAR</button>
+            <button type="button" className="sum-button sum-button--success" onClick={() => {
+              const next = pendingIntentionImport
+              setPendingIntentionImport(null)
+              updateSelectedChoices(next.selection)
+              setIntentionImportIssues(next.issues)
+              setIntentionImportNotice({ tone: 'info', message: `Se cargaron ${next.selection.length} sección(es) compatibles de la intención. Revisa la selección antes de continuar.` })
+            }}>REEMPLAZAR</button>
+          </>}>
+          <p>Cargar la intención reemplazará toda la selección actual de matrícula. ¿Continuar?</p>
+        </SumAlertDialog>
+      )}
       {rejectedOutcome && (
         <SumAlertDialog kind="error" onDismiss={closeRejected}
           actions={<button type="button" className="sum-button sum-button--light" onClick={closeRejected}>ACEPTAR</button>}>
@@ -556,600 +560,9 @@ function LocalProfileEnrollmentScreen() {
   )
 }
 
-export function RegularEnrollmentScreen() {
-  const [selectedActorId, setSelectedActorId] = useState<MatriculaRegularId>('SYN-SIS-A')
-  const [contextEnvelope, setContextEnvelope] = useState<MatriculaRegularEnvelope<MatriculaRegularContext> | null>(null)
-  const [loading, setLoading] = useState<boolean>(true)
-  const [error, setError] = useState<string | null>(null)
-  const [session, setSession] = useState<MatriculaRegularSession | null>(null)
-  const [sessionBusy, setSessionBusy] = useState(false)
-  const [sessionNotice, setSessionNotice] = useState('')
-  const [selectedChoices, setSelectedChoices] = useState<MatriculaRegularChoice[]>([])
-  const [submitting, setSubmitting] = useState(false)
-  const [lookupBusy, setLookupBusy] = useState(false)
-  const [uncertain, setUncertain] = useState<UncertainState | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [resultOutcome, setResultOutcome] = useState<MatriculaRegularOutcome | null>(null)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [storage] = useState(browserStorage)
-  const [flow] = useState(() => createSubmissionFlow({ api: createMatriculaRegularApi({ mode: 'local', publicAccess: import.meta.env.VITE_SUM_SIMULATOR === '1' }), storage }))
-  const navigate = useNavigate()
-  const sessionRef = useRef<MatriculaRegularSession | null>(null)
-  const sessionControllerRef = useRef<AbortController | null>(null)
-  const submitControllerRef = useRef<AbortController | null>(null)
-  const uncertainRef = useRef<UncertainState | null>(null)
-  const registerHeadingRef = useRef<HTMLHeadingElement>(null)
-  const acceptedHeadingRef = useRef<HTMLHeadingElement>(null)
-  const submitButtonRef = useRef<HTMLButtonElement>(null)
-  const updateSession = useCallback((value: MatriculaRegularSession | null) => {
-    sessionRef.current = value
-    setSession(value)
-  }, [])
-  const updateUncertain = useCallback((value: UncertainState | null) => {
-    uncertainRef.current = value
-    setUncertain(value)
-  }, [])
-  const acceptEnvelope = useCallback((envelope: MatriculaRegularEnvelope<MatriculaRegularContext>) => {
-    const current = sessionRef.current
-    if (current && (current.runId !== envelope.runId || current.actorId !== envelope.data.actorId
-      || Date.parse(envelope.data.serverNow) >= Date.parse(current.expiresAt))) {
-      updateSession(null)
-      setSelectedChoices([])
-      setSessionNotice('La sesión local terminó o cambió el entorno. Ingrese de nuevo.')
-    }
-    if (envelope.data.eligibility.state !== 'eligible' || !envelope.data.preEnrollmentComplete || !envelope.data.offerKnown) setSelectedChoices([])
-    // Recovery: a stored identity from this run is restored as uncertain; one from another run is cleared with a warning.
-    if (!flow.isBusy()) {
-      const restored = restoreIntent(storage, { runId: envelope.runId, actorId: envelope.data.actorId })
-      const inMemory = uncertainRef.current
-      if (restored.kind === 'restored') {
-        if (inMemory?.intent.requestId !== restored.intent.requestId) {
-          updateUncertain({ intent: restored.intent, reason: 'restored', lookup: 'none', persisted: true })
-        }
-      } else if (restored.kind === 'reset' || (inMemory !== null && inMemory.intent.runId !== envelope.runId)) {
-        updateUncertain(null)
-        setSelectedChoices([])
-        setNotice({ tone: 'warning', message: RUN_RESET_MESSAGE })
-      }
-    }
-    setContextEnvelope(envelope)
-  }, [updateSession, updateUncertain, flow, storage])
-
-  const actorSelectId = useId()
-  const activeControllerRef = useRef<AbortController | null>(null)
-
-  const loadContext = useCallback((actorId: MatriculaRegularId) => {
-    activeControllerRef.current?.abort()
-    const controller = new AbortController()
-    activeControllerRef.current = controller
-
-    setLoading(true)
-    setError(null)
-
-    const api = createMatriculaRegularApi({ mode: 'local', publicAccess: import.meta.env.VITE_SUM_SIMULATOR === '1' })
-    api.getContext(actorId, { signal: controller.signal })
-      .then((envelope) => {
-        if (controller.signal.aborted) return
-        acceptEnvelope(envelope)
-        setLoading(false)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setLoading(false)
-        if (err instanceof MatriculaRegularApiError) {
-          if (err.status === 401 || err.status === 403) localProfileSessionStore.markAccessExpired()
-          setError(err.message)
-        } else if (err instanceof Error) {
-          setError(err.message)
-        } else {
-          setError('Ocurrió un error inesperado al consultar el contexto de matrícula.')
-        }
-      })
-  }, [acceptEnvelope])
-
-  useEffect(() => {
-    activeControllerRef.current?.abort()
-    const controller = new AbortController()
-    activeControllerRef.current = controller
-
-    const api = createMatriculaRegularApi({ mode: 'local', publicAccess: import.meta.env.VITE_SUM_SIMULATOR === '1' })
-    api.getContext(selectedActorId, { signal: controller.signal })
-      .then((envelope) => {
-        if (controller.signal.aborted) return
-        acceptEnvelope(envelope)
-        setLoading(false)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setLoading(false)
-        if (err instanceof MatriculaRegularApiError) {
-          if (err.status === 401 || err.status === 403) localProfileSessionStore.markAccessExpired()
-          setError(err.message)
-        } else if (err instanceof Error) {
-          setError(err.message)
-        } else {
-          setError('Ocurrió un error inesperado al consultar el contexto de matrícula.')
-        }
-      })
-
-    return () => {
-      activeControllerRef.current?.abort()
-      activeControllerRef.current = null
-      sessionControllerRef.current?.abort()
-      sessionControllerRef.current = null
-    }
-  }, [selectedActorId, acceptEnvelope])
-
-  // Leaving the screen interrupts an in-flight request; the stored identity then stays consultable.
-  useEffect(() => () => { submitControllerRef.current?.abort() }, [])
-
-  const handleActorChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const nextActorId = e.target.value
-    const matchedActor = AUTHORIZED_SYNTHETIC_ACTORS.find((actor) => actor.id === nextActorId)
-    if (!matchedActor) {
-      return
-    }
-    activeControllerRef.current?.abort()
-    setContextEnvelope(null)
-    setError(null)
-    setLoading(true)
-    sessionControllerRef.current?.abort()
-    updateSession(null)
-    setSessionBusy(false)
-    setSessionNotice('')
-    setSelectedChoices([])
-    // Each actor keeps its own stored identity; only the in-memory view is reset here.
-    updateUncertain(null)
-    setNotice(null)
-    setResultOutcome(null)
-    setDialogOpen(false)
-    setSelectedActorId(matchedActor.id)
-  }
-
-  const handleSession = async (renew: boolean) => {
-    if (!contextEnvelope || sessionBusy) return
-    sessionControllerRef.current?.abort()
-    const controller = new AbortController()
-    sessionControllerRef.current = controller
-    setSessionBusy(true)
-    setSessionNotice('')
-    const identity = { runId: contextEnvelope.runId, actorId: selectedActorId }
-    const current = sessionRef.current
-    try {
-      const api = createMatriculaRegularApi({ mode: 'local', publicAccess: import.meta.env.VITE_SUM_SIMULATOR === '1' })
-      const next = renew && current
-        ? await api.renewSession(current.sessionId, identity, { signal: controller.signal })
-        : await api.createSession(identity, { signal: controller.signal })
-      if (controller.signal.aborted) return
-      updateSession(next)
-      setSessionNotice(renew ? 'Sesión local renovada explícitamente.' : 'Sesión local iniciada. Elegir asignaturas no registra matrícula.')
-    } catch (failure) {
-      if (controller.signal.aborted) return
-      if (failure instanceof MatriculaRegularApiError && (failure.code === 'SESSION_EXPIRED' || failure.code === 'RUN_CHANGED')) {
-        updateSession(null)
-        setSelectedChoices([])
-      }
-      if (failure instanceof MatriculaRegularApiError && (failure.status === 401 || failure.status === 403)) localProfileSessionStore.markAccessExpired()
-      setSessionNotice(failure instanceof Error ? failure.message : 'No se pudo iniciar o renovar la sesión local.')
-    } finally {
-      if (!controller.signal.aborted) setSessionBusy(false)
-    }
-  }
-
-  const handleRefresh = () => {
-    loadContext(selectedActorId)
-  }
-
-  const resetAfterRunChange = () => {
-    updateUncertain(null)
-    updateSession(null)
-    setSelectedChoices([])
-    setResultOutcome(null)
-    setNotice({ tone: 'warning', message: RUN_RESET_MESSAGE })
-    loadContext(selectedActorId)
-  }
-
-  const handleOutcome = (outcome: MatriculaRegularOutcome) => {
-    updateUncertain(null)
-    setResultOutcome(outcome)
-    if (outcome.state === 'configuration-pending') {
-      setNotice({ tone: 'warning', message: 'Solicitud pendiente de configuración: faltan datos para evaluarla y no se registró matrícula. Cambiar la elección crea una solicitud nueva.' })
-    } else if (getDialogKind(outcome) === null) {
-      setNotice({ tone: 'warning', message: 'El resultado recibido no tiene un estado presentable; no se registró matrícula.' })
-    } else {
-      setNotice(null)
-      setDialogOpen(true)
-    }
-  }
-
-  const applyAttempt = (attempt: SubmitAttempt, previouslyPersisted = true) => {
-    setSubmitting(false)
-    const { result } = attempt
-    if (result.kind === 'outcome') {
-      handleOutcome(result.outcome)
-    } else if (result.kind === 'run-changed') {
-      resetAfterRunChange()
-    } else if (result.kind === 'definitive') {
-      const handling = DEFINITIVE_HANDLING[result.code]
-      updateUncertain(null)
-      setNotice({ tone: 'warning', message: handling?.message ?? `La API local respondió ${result.code}.` })
-      if (handling?.resetSession) updateSession(null)
-      if (handling?.resetSelection) {
-        setSelectedChoices([])
-        loadContext(selectedActorId)
-      }
-    } else {
-      setNotice(null)
-      updateUncertain({
-        intent: attempt.intent,
-        reason: result.kind === 'conflict' ? 'conflict' : result.reason,
-        lookup: 'none',
-        persisted: attempt.persisted && previouslyPersisted,
-      })
-    }
-  }
-
-  const handleSubmit = async () => {
-    const current = sessionRef.current
-    if (!contextEnvelope || !current || submitting || flow.isBusy() || uncertainRef.current !== null) return
-    if (selectedChoices.length === 0 || contextEnvelope.data.eligibility.state !== 'eligible') return
-    const controller = new AbortController()
-    submitControllerRef.current = controller
-    setNotice(null)
-    setSubmitting(true)
-    const attempt = await flow.submit({
-      runId: contextEnvelope.runId,
-      actorId: selectedActorId,
-      sessionId: current.sessionId,
-      profileRevision: contextEnvelope.data.profileRevision,
-      selection: selectedChoices,
-      signal: controller.signal,
-    })
-    if (controller.signal.aborted) return
-    applyAttempt(attempt)
-  }
-
-  const handleConsult = async () => {
-    const pending = uncertainRef.current
-    if (!pending || lookupBusy || submitting) return
-    const controller = new AbortController()
-    submitControllerRef.current = controller
-    setLookupBusy(true)
-    const result = await flow.consult({ intent: pending.intent, signal: controller.signal })
-    if (controller.signal.aborted) return
-    setLookupBusy(false)
-    if (result.kind === 'known') handleOutcome(result.outcome)
-    else if (result.kind === 'run-changed') resetAfterRunChange()
-    else updateUncertain({ ...pending, lookup: result.kind === 'unknown' ? 'unknown' : 'error' })
-  }
-
-  const handleReplay = async () => {
-    const pending = uncertainRef.current
-    const current = sessionRef.current
-    if (!pending || !current || submitting || lookupBusy || flow.isBusy()) return
-    const controller = new AbortController()
-    submitControllerRef.current = controller
-    setSubmitting(true)
-    const attempt = await flow.replay({ intent: pending.intent, sessionId: current.sessionId, signal: controller.signal })
-    if (controller.signal.aborted) return
-    applyAttempt(attempt, pending.persisted)
-  }
-
-  const focusAfterDialogClose = () => {
-    setTimeout(() => {
-      const opener = submitButtonRef.current
-      if (opener && !opener.disabled) opener.focus()
-      else (acceptedHeadingRef.current ?? registerHeadingRef.current)?.focus()
-    }, 0)
-  }
-
-  const handleDialogClose = () => {
-    setDialogOpen(false)
-    if (resultOutcome?.state === 'rejected') {
-      // L-06: a definitive academic rejection returns to an empty selection; nothing is resent.
-      setSelectedChoices([])
-      setResultOutcome(null)
-    }
-    focusAfterDialogClose()
-  }
-
-  const handleViewReport = (_reportPath?: string, dialogEnrollmentId?: string) => {
-    const runId = contextEnvelope?.runId
-    const link = resultOutcome && runId ? reportLinkFromOutcome(resultOutcome, runId) : null
-    setDialogOpen(false)
-    if (!link || (dialogEnrollmentId !== undefined && dialogEnrollmentId !== link.enrollmentId)) {
-      setNotice({ tone: 'warning', message: 'No se pudo construir un enlace local válido al reporte de esta matrícula.' })
-      return
-    }
-    void navigate({ to: REPORT_ROUTE_PATH, params: { enrollmentId: link.enrollmentId }, search: link.search })
-  }
-
-  const contextData = contextEnvelope?.data
-  const phase: SubmissionPhase = submitting ? 'submitting' : uncertain ? 'uncertain' : 'idle'
-  const acceptedOutcome = resultOutcome?.state === 'accepted' ? resultOutcome : null
-  const displayedChoices = uncertain ? uncertain.intent.selection : selectedChoices
-
-  return (
-    <div className="regular-enrollment">
-      <header className="regular-enrollment__header">
-        <PageTitle>Matrícula Regular (Prototipo Local)</PageTitle>
-        <p className="regular-enrollment__subtitle">
-          Entorno de evaluación y verificación sintética independiente.
-        </p>
-      </header>
-
-      <section className="regular-enrollment__actor-bar" aria-labelledby="actor-selector-heading">
-        <h3 id="actor-selector-heading" className="sr-only">Selección de actor synthetic</h3>
-        <div className="regular-enrollment__actor-selector">
-          <label htmlFor={actorSelectId}>Actor del catálogo autorizado:</label>
-          <select
-            id={actorSelectId}
-            className="regular-enrollment__select"
-            value={selectedActorId}
-            onChange={handleActorChange}
-            disabled={loading || sessionBusy || submitting}
-          >
-            {AUTHORIZED_SYNTHETIC_ACTORS.map((actor) => (
-              <option key={actor.id} value={actor.id}>
-                {actor.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <button
-          type="button"
-          className="regular-enrollment__refresh-button"
-          onClick={handleRefresh}
-          disabled={loading || sessionBusy}
-        >
-          {loading ? 'Cargando contexto…' : 'Actualizar contexto'}
-        </button>
-      </section>
-
-      {loading && (
-        <section className="route-status" role="status" aria-live="polite">
-          <p>Consultando contexto académico synthetic…</p>
-        </section>
-      )}
-
-      {error && !loading && (
-        <section className="route-status" role="alert">
-          <h2>No se pudo cargar la información</h2>
-          <p>{error}</p>
-          <button type="button" onClick={handleRefresh}>
-            Intentar de nuevo
-          </button>
-        </section>
-      )}
-
-      {!loading && !error && contextData && (
-        <div className="regular-enrollment__content">
-          <RegularEnrollmentBody
-            context={contextData}
-            session={session}
-            sessionBusy={sessionBusy}
-            sessionNotice={sessionNotice}
-            onSession={(renew) => { void handleSession(renew) }}
-            choices={displayedChoices}
-            onChoices={setSelectedChoices}
-            selectionDisabled={session === null || sessionBusy || submitting || uncertain !== null
-              || acceptedOutcome !== null || contextData.eligibility.state !== 'eligible'}
-            outcome={resultOutcome}
-          >
-            <SubmissionPanel
-              phase={phase}
-              uncertain={uncertain ? { reason: uncertain.reason, lookup: uncertain.lookup } : null}
-              storageNotice={uncertain !== null && !uncertain.persisted}
-              notice={notice}
-              hasSession={session !== null}
-              selectionCount={displayedChoices.length}
-              eligible={contextData.eligibility.state === 'eligible'}
-              acceptedOutcome={acceptedOutcome}
-              lookupBusy={lookupBusy}
-              onSubmit={() => { void handleSubmit() }}
-              onConsult={() => { void handleConsult() }}
-              onReplay={() => { void handleReplay() }}
-              onViewReport={handleViewReport}
-              registerHeadingRef={registerHeadingRef}
-              acceptedHeadingRef={acceptedHeadingRef}
-              submitButtonRef={submitButtonRef}
-            />
-          </RegularEnrollmentBody>
-        </div>
-      )}
-
-      <EnrollmentResultDialog
-        outcome={resultOutcome}
-        isOpen={dialogOpen}
-        onClose={handleDialogClose}
-        onViewReport={handleViewReport}
-      />
-    </div>
-  )
-}
-
-export interface RegularEnrollmentBodyProps {
-  context: MatriculaRegularContext
-  session: MatriculaRegularSession | null
-  sessionBusy: boolean
-  sessionNotice: string
-  onSession: (renew: boolean) => void
-  choices: readonly MatriculaRegularChoice[]
-  onChoices: (choices: MatriculaRegularChoice[]) => void
-  selectionDisabled: boolean
-  showSessionControls?: boolean
-  outcome: MatriculaRegularOutcome | null
-  children?: ReactNode
-}
-
-/** Context panels. Rules beyond access are evaluated by the server on submit and shown from the Outcome. */
-export function RegularEnrollmentBody({
-  context, session, sessionBusy, sessionNotice, onSession, choices, onChoices, selectionDisabled, showSessionControls = true, outcome, children,
-}: RegularEnrollmentBodyProps) {
-  const studentSummaryData: StudentSummaryData = {
-    name: `Estudiante Sintético (${context.actorId})`,
-    code: context.actorId,
-    period: context.scope.period,
-    faculty: context.scope.facultyId === 'FISI' ? 'Facultad de Ingeniería de Sistemas e Informática' : context.scope.facultyId,
-    specialty: 'Pregrado Regular (Sintético)',
-    plan: context.scope.planId,
-    program: context.scope.schoolId === 'SISTEMAS'
-      ? 'E.P. de Ingeniería de Sistemas'
-      : context.scope.schoolId === 'SOFTWARE'
-        ? 'E.P. de Ingeniería de Software'
-        : `Escuela: ${context.scope.schoolId}`,
-  }
-
-  return (
-    <div className="regular-enrollment__main-grid">
-      <PreEnrollmentPanel context={context} />
-      <EnrollmentCalendarPanel calendar={context.calendar} eligibility={context.eligibility}
-        sources={context.sources} serverNow={context.serverNow} />
-      {showSessionControls && <section className="regular-enrollment__panel" aria-labelledby="local-session-heading">
-        <h3 id="local-session-heading">Sesión local de 15 minutos</h3>
-        <p>La lectura del contexto no renueva la sesión. La renovación requiere una acción explícita.</p>
-        {session && <p>Inicio UTC: {session.startedAt}. Vencimiento UTC: {session.expiresAt}.</p>}
-        <button type="button" disabled={sessionBusy || context.eligibility.state !== 'eligible' || session !== null}
-          onClick={() => onSession(false)}>Iniciar sesión local</button>
-        <button type="button" disabled={sessionBusy || session === null}
-          onClick={() => onSession(true)}>Renovar sesión local</button>
-        <p role="status" aria-live="polite">{sessionBusy ? 'Procesando sesión local…' : sessionNotice}</p>
-      </section>}
-      <CourseSelectionPanel context={context} selectedChoices={choices} onSelectionChange={onChoices}
-        disabled={selectionDisabled} />
-      {children}
-      <div className="regular-enrollment__panel regular-enrollment__panel--summary">
-        <StudentSummary student={studentSummaryData} />
-      </div>
-
-      <section className="regular-enrollment__panel" aria-labelledby="academic-context-title">
-        <h3 id="academic-context-title" className="regular-enrollment__section-title">
-          Contexto de Ejecución y Procedencia
-        </h3>
-        <span className="regular-enrollment__provenance-badge">local-only</span>
-        <p className="regular-enrollment__note">
-          Datos emitidos por la API local propia. No representan internos privados ni datos de producción de SUM.
-          {context.scope.period === '2027-I' && ' Oferta y calendario sintéticos 2027-I; el reloj mostrado corresponde a esta demostración.'}
-        </p>
-
-        <dl className="regular-enrollment__data-list">
-          <div>
-            <dt>Revisión de perfil</dt>
-            <dd>{context.profileRevision}</dd>
-          </div>
-          <div>
-            <dt>Modalidad</dt>
-            <dd>{context.scope.modality}</dd>
-          </div>
-          <div>
-            <dt>{context.scope.period === '2027-I' ? 'Hora del reloj sintético' : 'Hora del servidor'}</dt>
-            <dd>{context.serverNow}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <AcademicRequirementsPanel context={context} outcome={outcome} />
-
-      <section className="regular-enrollment__panel" aria-labelledby="eligibility-status-title">
-        <h3 id="eligibility-status-title" className="regular-enrollment__section-title">
-          Evaluación de Acceso y Estado
-        </h3>
-        <dl className="regular-enrollment__data-list">
-          <div>
-            <dt>Estado de habilitación</dt>
-            <dd>
-              {context.eligibility.state === 'eligible' && (
-                <span className="regular-enrollment__tag regular-enrollment__tag--eligible">Habilitado (eligible)</span>
-              )}
-              {context.eligibility.state === 'ineligible' && (
-                <span className="regular-enrollment__tag regular-enrollment__tag--ineligible">No habilitado (ineligible)</span>
-              )}
-              {context.eligibility.state === 'configuration-pending' && (
-                <span className="regular-enrollment__tag regular-enrollment__tag--pending">Pendiente de configuración (configuration-pending)</span>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Ventana asignada</dt>
-            <dd>{context.eligibility.windowId ?? 'Ninguna'}</dd>
-          </div>
-          <div>
-            <dt>Origen de ventana</dt>
-            <dd>{context.eligibility.windowOrigin ?? 'No especificado'}</dd>
-          </div>
-          <div>
-            <dt>Prematrícula habilitada</dt>
-            <dd>
-              {context.preEnrollmentEnabled === true ? 'Sí' : context.preEnrollmentEnabled === false ? 'No' : 'Desconocido (gap)'}
-            </dd>
-          </div>
-        </dl>
-      </section>
-    </div>
-  )
-}
-
-export interface SubmissionPanelProps {
+interface SubmissionRecoveryNoticeProps {
   phase: SubmissionPhase
   uncertain: { reason: UncertainReasonView; lookup: 'none' | 'unknown' | 'error' } | null
-  storageNotice: boolean
-  notice: Notice | null
-  hasSession: boolean
-  selectionCount: number
-  eligible: boolean
-  acceptedOutcome: MatriculaRegularOutcome | null
-  lookupBusy?: boolean
-  onSubmit: () => void
-  onConsult: () => void
-  onReplay: () => void
-  onViewReport: () => void
-  registerHeadingRef?: Ref<HTMLHeadingElement>
-  acceptedHeadingRef?: Ref<HTMLHeadingElement>
-  submitButtonRef?: Ref<HTMLButtonElement>
-}
-
-/** Submit / uncertain / pending states. Never a blocking modal; reads and consults stay available. */
-export function SubmissionPanel({
-  phase, uncertain, storageNotice, notice, hasSession, selectionCount, eligible, acceptedOutcome, lookupBusy = false,
-  onSubmit, onConsult, onReplay, onViewReport, registerHeadingRef, acceptedHeadingRef, submitButtonRef,
-}: SubmissionPanelProps) {
-  const submitting = phase === 'submitting'
-  const canSubmit = hasSession && selectionCount > 0 && eligible && phase === 'idle' && acceptedOutcome === null
-  return (
-    <section className="regular-enrollment__panel regular-enrollment__submission"
-      aria-labelledby="registration-heading" aria-busy={submitting}>
-      <h3 id="registration-heading" ref={registerHeadingRef} tabIndex={-1} className="regular-enrollment__section-title">
-        Registro de matrícula
-      </h3>
-      <p className="regular-enrollment__note">
-        Enviar solicita la matrícula con la elección actual. Las reglas se evalúan en el servidor local al enviar;
-        elegir asignaturas no reserva cupos ni registra matrícula.
-      </p>
-      <button ref={submitButtonRef} type="button" className="regular-enrollment__submit-button"
-        disabled={!canSubmit} onClick={onSubmit}>Enviar solicitud de matrícula</button>
-      <SubmissionRecoveryNotice phase={phase} uncertain={uncertain} storageNotice={storageNotice} notice={notice}
-        hasSession={hasSession} lookupBusy={lookupBusy} onConsult={onConsult} onReplay={onReplay} />
-
-      {acceptedOutcome && (
-        <div className="regular-enrollment__accepted">
-          <h3 id="accepted-result-heading" ref={acceptedHeadingRef} tabIndex={-1} className="regular-enrollment__section-title">
-            Matrícula aceptada
-          </h3>
-          <p>
-            La solicitud fue aceptada en el sistema local con {acceptedOutcome.selection.length} asignatura(s).
-            El reporte local está disponible cuando lo solicite.
-          </p>
-          <button type="button" onClick={onViewReport}>Ver reporte local</button>
-        </div>
-      )}
-    </section>
-  )
-}
-
-export interface SubmissionRecoveryNoticeProps {
-  phase: SubmissionPhase
-  uncertain: SubmissionPanelProps['uncertain']
   storageNotice: boolean
   notice: Notice | null
   hasSession: boolean
@@ -1159,7 +572,7 @@ export interface SubmissionRecoveryNoticeProps {
 }
 
 /** Local-only recovery (L-04): sending status, uncertain result with manual consult/replay, and notices. Not part of SUM. */
-export function SubmissionRecoveryNotice({
+function SubmissionRecoveryNotice({
   phase, uncertain, storageNotice, notice, hasSession, lookupBusy = false, onConsult, onReplay,
 }: SubmissionRecoveryNoticeProps) {
   const submitting = phase === 'submitting'

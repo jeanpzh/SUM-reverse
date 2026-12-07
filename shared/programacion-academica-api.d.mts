@@ -7,7 +7,38 @@ export type AcademicAllocationPolicy = 'preferences' | 'balanced' | 'first-feasi
 export type AcademicTeacherResource = { id: string; name: string; courseIds: string[]; maxWeeklyMinutes: number; availability: AcademicInterval[]; preferences?: AcademicInterval[]; sectionLimits?: Array<{ courseId: string; maxSections: number }>; facultyId?: string; category?: 'principal' | 'asociado' | 'auxiliar'; qualificationSource?: 'synthetic' }
 export type AcademicRoomResource = { id: string; name: string; capacity: number; availability: AcademicInterval[]; kind?: 'classroom' | 'laboratory' }
 export type AcademicPlanningResources = { teachers: AcademicTeacherResource[]; rooms: AcademicRoomResource[] }
-export type AcademicRequest = { revision: string; demands: Array<{ courseId: string; estimatedDemand: number; targetCapacity?: number; patternId?: string; deliveryMode?: 'continuous' | 'split'; sectionCapacities?: Array<{ ordinal: number; capacity: number }> }>; resources?: AcademicPlanningResources; allocationPolicy?: AcademicAllocationPolicy; planningPolicy?: PlanningPolicy }
+export type AcademicCourseWindowConstraint = {
+  allowedDays?: number[]
+  minStartMinute?: number
+  maxEndMinute?: number
+}
+export type AcademicSeedAssignment = AcademicInterval & {
+  sessionId: string
+  sectionId: string
+  teacherId: string
+  roomId: string
+}
+export type AcademicRequest = {
+  revision: string
+  demands: Array<{
+    courseId: string
+    estimatedDemand: number
+    targetCapacity?: number
+    patternId?: string
+    deliveryMode?: 'continuous' | 'split'
+    sectionCapacities?: Array<{ ordinal: number; capacity: number }>
+    windowConstraint?: AcademicCourseWindowConstraint
+  }>
+  resources?: AcademicPlanningResources
+  allocationPolicy?: AcademicAllocationPolicy
+  planningPolicy?: PlanningPolicy
+  existingAssignments?: AcademicSeedAssignment[]
+  preserveExistingAssignments?: boolean
+  priorityPreserveTeacherIds?: string[]
+}
+export function subtractAcademicIntervals(availability: readonly AcademicInterval[], blockedIntervals: readonly AcademicInterval[]): AcademicInterval[]
+export function mergeCourseWindowConstraint(previous: AcademicCourseWindowConstraint | undefined, patch: AcademicCourseWindowConstraint): AcademicCourseWindowConstraint
+export function validateCourseWindowConstraint(value: unknown, path?: string): asserts value is AcademicCourseWindowConstraint
 export type AcademicWeeklySession = { id: string; durationMinutes: number; type?: string }
 export type AcademicHistory = { sections: Array<{ sectionId: string; capacity: number; sessions: Array<AcademicInterval & { room: string; teacherId: string; teacherName?: string; type: string }> }> }
 export type AcademicCatalog = {
@@ -87,6 +118,9 @@ export type AcademicAdvisorPatch =
   | { kind: 'enable_planning_window'; allowAfternoon?: true; allowSaturday?: true }
   | { kind: 'change_delivery_mode'; courseIds: string[]; deliveryMode: 'split' }
   | { kind: 'incorporate_reference_resource'; teacherIds: string[]; roomIds: string[] }
+  | { kind: 'restrict_teacher_availability'; teacherId: string; blockedIntervals: AcademicInterval[] }
+  | { kind: 'restrict_course_window'; courseIds: string[]; allowedDays?: number[]; minStartMinute?: number; maxEndMinute?: number }
+  | { kind: 'preserve_existing_assignments'; preserveManualOnly?: boolean }
 export type AcademicAdvisorRequest = { expectedEditVersion: number; selectedRecommendationIds?: string[] }
 export type AcademicAdvisorBottleneck = {
   category: 'teacher_load' | 'planning_window' | 'missing_resource' | 'delivery_mode' | 'other'
@@ -111,6 +145,10 @@ export type AcademicAdvisorVerifiedImpact = {
   totalSections: number
   recommendationIds: string[]
   solverStatus: 'complete' | 'impossible' | 'search-limit'
+  preservedSections?: number
+  movedSections?: number
+  preservedConformities?: number
+  totalConformities?: number
 }
 export type AcademicAdvisorReasoningStep = { toolName: string; inputSummary: string; outputSummary: string }
 export type AcademicAdvisorResponse = {
@@ -137,3 +175,151 @@ export type AcademicNormativeCitation = { id: string; documentId: string; title:
 export type AcademicNormativeResponse = { revision: 'PA-NORMATIVE-1'; question: string; context: Omit<AcademicNormativeRequest, 'question' | 'previousQuestion'>; status: 'supported' | 'not-determined' | 'conflict'; answer: string; retrievalMode: 'hybrid' | 'lexical-only' | 'unavailable'; nextStep?: string; citations: AcademicNormativeCitation[]; gaps: string[]; generation?: { mode: 'llm-assisted' | 'extractive'; providerLabel: string | null; fallbackReason?: 'not_configured' | 'timeout' | 'upstream_error' | 'invalid_llm_output' | 'insufficient_evidence' | 'disabled' } }
 export function validateAcademicNormativeRequest(value: unknown): asserts value is AcademicNormativeRequest
 export function validateAcademicNormativeResponse(value: unknown, request?: AcademicNormativeRequest): asserts value is AcademicNormativeResponse
+
+export type AcademicAssistantScope = {
+  facultyId: 'FISI'
+  academicPeriod: PlanningPeriod
+  asOf: string
+  teacherType: 'ordinario' | 'contratado' | 'unknown'
+}
+export type AcademicAssistantReviewObservation = {
+  teacherId: string
+  observation: string
+}
+export type AcademicAssistantReviewContext = {
+  round: number
+  observations: AcademicAssistantReviewObservation[]
+  conformingTeacherIds: string[]
+}
+export type FollowUpAction =
+  | { kind: 'simulate'; constraints?: Array<'avoid_saturday' | 'avoid_load_increase'> }
+  | { kind: 'diagnose_and_simulate' }
+  | { kind: 'load_cap'; teacherType: AcademicAssistantScope['teacherType'] }
+  | { kind: 'authorization_rule' }
+  | { kind: 'audit' }
+  | { kind: 'read_review' }
+  | { kind: 'resolve_review' }
+  | { kind: 'find_eligible_teachers'; courseId: string }
+  | ({ kind: 'simulate_teacher_load'; teacherId: string } & (
+      | { deltaMinutes: number; targetMinutes?: never }
+      | { targetMinutes: number; deltaMinutes?: never }
+    ))
+
+export type AcademicAssistantRequest = {
+  question: string
+  intent?: 'auto' | 'chat' | 'diagnose' | 'simulate'
+  proposalId?: string
+  expectedEditVersion?: number
+  focusedSectionId?: string
+  normativeScope: AcademicAssistantScope
+  context?: AcademicAssistantConversationContext
+  action?: FollowUpAction
+  reviewContext?: AcademicAssistantReviewContext
+  previousTurns?: Array<{ role: 'user' | 'assistant'; text: string }>
+}
+export type AcademicAssistantTraceStepV1 = {
+  tool: 'inspect_schedule' | 'inspect_entity' | 'explore_scenarios' | 'query_regulations'
+  label: string
+  summary?: string
+}
+export type AcademicAssistantOption = {
+  id: string
+  label: string
+  summary: string
+  recommended?: boolean
+  requiresAuthorization?: boolean
+  recommendationIds: string[]
+  patches: AcademicAdvisorPatch[]
+  impact: AcademicAdvisorVerifiedImpact
+  details: string[]
+}
+export type AcademicAssistantResponseV1 = {
+  revision: 'PA-ASSISTANT-1'
+  question: string
+  proposalId?: string
+  editVersion?: number
+  answer: string
+  source: {
+    mode: 'llm-assisted' | 'autonomous-deterministic'
+    providerLabel: string | null
+    fallbackReason?: 'not_configured' | 'timeout' | 'rate_limited' | 'upstream_error' | 'invalid_llm_output' | 'disabled'
+  }
+  trace: AcademicAssistantTraceStepV1[]
+  options: AcademicAssistantOption[]
+  bottlenecks: AcademicAdvisorBottleneck[]
+  citations: AcademicNormativeCitation[]
+  normativeStatus?: 'supported' | 'not-determined' | 'conflict'
+  gaps: string[]
+  followUps: Array<string | { label: string; action: FollowUpAction }>
+}
+export type AcademicAssistantEntityRef = { kind: 'teacher' | 'course' | 'section' | 'room'; id: string }
+export type AcademicAssistantConstraint = {
+  kind:
+    | 'avoid_saturday'
+    | 'avoid_afternoon'
+    | 'avoid_load_increase'
+    | 'avoid_split'
+    | 'target_teacher_minutes'
+    | 'delta_teacher_minutes'
+    | 'split_course'
+    | 'incorporate_reference'
+    | 'block_teacher_time'
+    | 'restrict_course_window'
+    | 'preserve_existing'
+  subject?: string | null
+  value?: number | null
+}
+export type AcademicAssistantConversationContext = {
+  focusedEntities?: AcademicAssistantEntityRef[]
+  lastOptionIds?: string[]
+  activeConstraints?: AcademicAssistantConstraint[]
+}
+export type AcademicAssistantClarification = { question: string; candidates: Array<AcademicAssistantEntityRef & { label: string }> }
+export type AcademicAssistantTraceStepV2 = {
+  agent: 'router' | 'diagnosis' | 'entity' | 'scenario' | 'normative' | 'guard' | 'writer'
+  tool: string
+  label: string
+  summary?: string | null
+}
+export type AcademicAssistantAuditStatus = 'compliant' | 'requires-authorization' | 'blocking'
+export type AcademicAssistantAuditCategory =
+  | 'coverage'
+  | 'teacher_load'
+  | 'planning_window'
+  | 'thesis_eligibility'
+  | 'delivery_mode'
+  | 'teacher_review'
+  | 'governance'
+export type AcademicAssistantAuditCheck = {
+  id: string
+  category: AcademicAssistantAuditCategory
+  status: AcademicAssistantAuditStatus
+  title: string
+  detail: string
+  affectedCount: number
+  items: string[]
+  citationIds: string[]
+}
+export type AcademicAssistantNormativeAudit = {
+  overallStatus: AcademicAssistantAuditStatus
+  readyForApproval: boolean
+  checkedTeachers: number
+  checkedSections: number
+  checkedAssignments: number
+  blockingCount: number
+  authorizationCount: number
+  compliantCount: number
+  checks: AcademicAssistantAuditCheck[]
+  disclaimer: string
+}
+export type AcademicAssistantTraceStep = AcademicAssistantTraceStepV1 | AcademicAssistantTraceStepV2
+export type AcademicAssistantResponseV2 = Omit<AcademicAssistantResponseV1, 'revision' | 'trace'> & {
+  revision: 'PA-ASSISTANT-2'
+  trace: AcademicAssistantTraceStepV2[]
+  clarification?: AcademicAssistantClarification
+  context?: AcademicAssistantConversationContext
+  audit?: AcademicAssistantNormativeAudit
+}
+export type AcademicAssistantResponse = AcademicAssistantResponseV1 | AcademicAssistantResponseV2
+export function validateAcademicAssistantRequest(value: unknown): asserts value is AcademicAssistantRequest
+export function validateAcademicAssistantResponse(value: unknown, request?: AcademicAssistantRequest): asserts value is AcademicAssistantResponse

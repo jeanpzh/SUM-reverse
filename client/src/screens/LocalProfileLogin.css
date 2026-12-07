@@ -24,8 +24,8 @@
   text-transform: uppercase;
 }
 
-.local-profile-login-card h1 { margin: 0; color: #19334d; font-size: 1.6rem; }
-.local-profile-login-card h1:focus { outline: 2px solid #1769aa; outline-offset: 4px; }
+.local-profile-login-card h1 { margin: 0; color: var(--color-sum-heading, #19334d); font-size: 1.6rem; }
+.local-profile-login-card h1:focus { outline: none; }
 .local-profile-login-description { margin: 0.75rem 0 1.5rem; color: #53677d; line-height: 1.5; }
 .local-profile-login-card fieldset { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
 .local-profile-login-card legend { margin-bottom: 0.65rem; color: #243b53; font-weight: 700; }
@@ -40,6 +40,10 @@
 .local-profile-login-submit, .local-profile-login-error button { margin-top: 1rem; padding: 0.7rem 1rem; border: 0; border-radius: 0.4rem; background: #145f98; color: white; font: inherit; font-weight: 700; cursor: pointer; }
 .local-profile-login-submit:disabled { cursor: not-allowed; opacity: 0.55; }
 .local-profile-login-error { color: #a42c2c; }
+.local-profile-login-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.local-profile-login-error-actions button { margin-top: 0; }
+.local-profile-login-back { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.55rem 0.9rem; border: 1px solid #c5d0dc; border-radius: 0.4rem; color: #19334d; font-weight: 600; text-decoration: none; }
+.local-profile-login-back:hover { background: #eef3f8; }
 .local-profile-login-notice { color: #705219; }
 
 .local-profile-login-card--scenarios { width: min(100%, 72rem); }
@@ -51,7 +55,7 @@
 .local-profile-login-card--scenarios .local-student-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .local-profile-choice input { accent-color: #145f98; }
 .local-profile-choice:focus-within { outline: 2px solid #1769aa; outline-offset: 2px; }
-.local-scenario-preview { margin-top: 1.5rem; padding: 1rem 1.15rem; border-left: 3px solid #1769aa; background: #f1f7fc; }
+.local-scenario-preview { margin-top: 1.5rem; padding: 1rem 1.15rem; border: 1px solid #c3dcf2; border-radius: 0.5rem; background: #f1f7fc; }
 .local-scenario-preview h2 { margin: 0 0 0.5rem; color: #19334d; font-size: 1rem; }
 .local-scenario-preview p { margin: 0.4rem 0 0; color: #334e68; line-height: 1.5; }
 .local-scenario-reset-note { margin: 1.2rem 0 0; color: #61758a; font-size: 0.85rem; line-height: 1.5; }

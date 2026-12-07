@@ -1,8 +1,9 @@
+import { AdvisorOutcome } from '../components/ai-elements/AdvisorOutcome'
 import { PlanningFetchLoading } from '../components/PlanningFetchLoading'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { academicSectionCoverage, formatAcademicInterval } from '../data/academicScheduling'
-import type { PlanningPeriod } from '../data/academicScheduling'
+import type { AcademicAdvisorPatch, PlanningPeriod } from '../data/academicScheduling'
 import type { AcademicAdjustment, AcademicAllocationPolicy, AcademicDraftState, AcademicPlanningResources } from '../../../shared/programacion-academica-api.mjs'
 import { usePlanningSessionContext } from '../components/PlanningSessionProvider'
 import type { PlanningPreparationView, PlanningBlock } from '../data/planningSession'
@@ -33,8 +34,7 @@ import { PlanningWeekView } from './PlanningWeekView'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '../components/ui/Resizable'
-import { Sheet, SheetContent, SheetTitle } from '../components/ui/Sheet'
-import { useNormativeChat } from './useNormativeChat'
+import { usePlanningAssistant } from './usePlanningAssistant'
 import { PlanningContextPanel } from './PlanningContextPanel'
 import { FolderKanban } from 'lucide-react'
 import type { PlanningStage } from '../routes/local.programacion-academica'
@@ -68,7 +68,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
   const [tourStep, setTourStep] = useState(0)
   const [guideSteps, setGuideSteps] = useState<ReadonlyArray<readonly [string, string, string]>>([])
   const wideLayout = useMediaQuery('(min-width: 1024px)')
-  const [chatOpen, setChatOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches)
+  const [chatDisplay, setChatDisplay] = useState<'closed' | 'window' | 'pill'>('closed')
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const [draftListOpen, setDraftListOpen] = useState(false)
   const viewScrollPositions = useRef<{ tabla: number; semana: number }>({ tabla: 0, semana: 0 })
@@ -91,8 +91,6 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
   const { catalog, proposal, proposalResources, editingBlock, demands, capacities, patterns, deliveryModes,
     selectedCourses, demandSourceId, demandEstimate, resources, allocationPolicy } = state
   const planningPeriod = state.period
-  const chat = useNormativeChat(planningPeriod)
-  const [chatExpanded, setChatExpanded] = useState(false)
   const planningPolicy = state.policy
   const draftTitle = state.draft.title
   const draftId = state.draft.id
@@ -114,6 +112,39 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
   const reviewError = state.errors.review
   const draftMessage = state.message
   const lockedDraft = view.locked
+
+  const handleApplyAssistantPatches = useCallback(async (patches: AcademicAdvisorPatch[]) => {
+    if (!proposal) return false
+    const preservesExisting = patches.some((patch) => patch.kind === 'preserve_existing_assignments')
+    if (!preservesExisting && (proposal.manuallyAdjustedSectionIds?.length ?? 0) > 0) {
+      const confirmed = await confirm({
+        title: 'Reemplazar ajustes manuales',
+        description: 'Aplicar el escenario y regenerar el horario descartará los movimientos manuales realizados en esta propuesta. ¿Deseas continuar?',
+        confirmLabel: 'Aplicar y regenerar',
+        destructive: true,
+      })
+      if (!confirmed) return false
+    }
+    setApplyingAdvisor(true)
+    try {
+      return await commands.applyAdvisorPatchesAndRegenerate(patches, {
+        proposalId: proposal.proposalId,
+        editVersion: proposal.editVersion ?? 0,
+      })
+    } finally {
+      setApplyingAdvisor(false)
+    }
+  }, [commands, confirm, proposal])
+
+  const assistant = usePlanningAssistant({
+    academicPeriod: planningPeriod,
+    proposal,
+    review: savedReview,
+    focusedSectionId: selectedSectionId,
+    isLocked: lockedDraft || draftBusy,
+    lockReason: draftBusy ? 'Esperando a que termine la operación con la propuesta.' : lockedDraft ? 'La propuesta está bloqueada para cambios.' : undefined,
+    onApplyPatches: handleApplyAssistantPatches,
+  })
   const validDemands = view.offerValid
   const canSave = view.canSave
   const disabledSaveReason = view.disabledSaveReason
@@ -221,26 +252,29 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
 
   const inspectorOpen = currentStage === 'horario' && Boolean(proposal) && selectedSectionId !== null
   const inspectorDocked = wideLayout && inspectorOpen
-  const railLayout = useMediaQuery('(min-width: 1280px)')
-  const chatInRail = railLayout && chatOpen && !chatExpanded
-  const chatInSheet = chatOpen && !chatInRail
-  const railOpen = chatInRail
   const closeInspector = () => {
     setSelectedSectionId(null)
     cancelBlockReview()
   }
-  const closeChat = () => {
-    setChatOpen(false)
-    setChatExpanded(false)
-    document.getElementById('planning-toggle-chat')?.focus()
-  }
-  const { defaultLayout, onLayoutChanged } = useDefaultLayout({
-    id: 'planning-workspace',
-    panelIds: railOpen ? ['planning-content', 'planning-rail'] : ['planning-content'],
-  })
+  const closeChat = useCallback(() => {
+    setChatDisplay('closed')
+    document.getElementById('planning-toggle-chat')?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+      if (event.key.toLowerCase() !== 'j') return
+      if (draftListOpen || tourOpen) return
+      event.preventDefault()
+      setChatDisplay((current) => (current === 'window' ? 'pill' : 'window'))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [draftListOpen, tourOpen])
 
   const { defaultLayout: detailLayout, onLayoutChanged: onDetailLayoutChanged } = useDefaultLayout({
-    id: 'planning-schedule-detail',
+    id: 'planning-schedule-detail-horizontal',
     panelIds: inspectorDocked ? ['planning-schedule-content', 'planning-section-detail'] : ['planning-schedule-content'],
   })
   const reviewPending = () => {
@@ -271,7 +305,8 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
   if (currentAction) {
     switch (currentAction.id) {
       case 'review-offer':
-        nextAction = preparationView === 'cursos' ? null
+        nextAction = preparationView === 'cursos'
+          ? <Button type="button" size="sm" id="planning-tour-primary" disabled title="Selecciona al menos un curso para generar la propuesta">Generar propuesta</Button>
           : <Button type="button" size="sm" id="planning-tour-primary" onClick={() => onPreparationViewChange('cursos')}>{currentAction.label}</Button>
         break
       case 'generate':
@@ -355,13 +390,10 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
       onSave={() => void saveDraft()}
       disabledReason={disabledSaveReason}
       onToggleChat={() => {
-        if (chatOpen) {
-          closeChat()
-          return
-        }
-        setChatOpen(true)
+        if (chatDisplay === 'window') closeChat()
+        else setChatDisplay('window')
       }}
-      isChatOpen={chatOpen}
+      isChatOpen={chatDisplay === 'window'}
     />
     <Dialog open={draftListOpen} onOpenChange={setDraftListOpen}>
       <DialogContent className="max-w-2xl">
@@ -384,20 +416,19 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
       </DialogContent>
     </Dialog>
 
-    <ResizablePanelGroup orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged} className="planning-workspace">
-    <ResizablePanel id="planning-content" minSize="45%" className="planning-workspace__panel">
-    <ResizablePanelGroup orientation="vertical" defaultLayout={detailLayout} onLayoutChanged={onDetailLayoutChanged} className="planning-schedule-split">
-    <ResizablePanel id="planning-schedule-content" minSize="40%" className="planning-workspace__panel">
+    <ResizablePanelGroup orientation="horizontal" defaultLayout={detailLayout} onLayoutChanged={onDetailLayoutChanged} className="planning-workspace planning-schedule-split">
+    <ResizablePanel id="planning-schedule-content" minSize="45%" className="planning-workspace__panel">
     <div ref={scrollerRef} className={`planning-workspace__content ${currentStage === 'preparacion' && preparationView === 'cursos' ? 'planning-workspace__content--courses' : ''}`}>
     {draftError && !draftListOpen && <Alert id="planning-draft-error" variant="destructive" role="alert"><AlertDescription>{draftError}</AlertDescription></Alert>}
     {loadingCatalog && preparationView !== 'cursos' && currentStage === 'preparacion' && <PlanningFetchLoading label="Consultando catálogo local…" layout="cards" />}
     {/* Stage 1: Preparación */}
+    {currentStage === 'preparacion' && (
     <section
       className="planning-stage-panel planning-stage-panel--preparacion"
-      hidden={currentStage !== 'preparacion'}
       aria-label="Etapa de preparación"
     >
-      <div className="planning-preparation-view" hidden={preparationView !== 'cursos'}>
+      {preparationView === 'cursos' && (
+      <div className="planning-preparation-view">
         <fieldset className="academic-scheduling__locked-workspace" disabled={lockedDraft || draftBusy}>
           <AcademicPreparationCourses
             catalog={catalog}
@@ -431,9 +462,10 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
             onUseBaseDemand={(courseId, value) => updateDemand(courseId, String(value))}
           />
         </fieldset>
-
       </div>
-      <div className="planning-preparation-view" hidden={preparationView !== 'recursos'}>
+      )}
+      {preparationView === 'recursos' && (
+      <div className="planning-preparation-view">
         {catalog && <section id="academic-scheduling-resource-editor" className="planning-resources-view" aria-label="Configurar recursos">
           <AcademicResourceEditor
             catalog={catalog}
@@ -450,9 +482,10 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
             </CollapsibleContent>
           </Collapsible>
         </section>}
-
       </div>
-      <div className="planning-preparation-view" hidden={preparationView !== 'resumen'}>
+      )}
+      {preparationView === 'resumen' && (
+      <div className="planning-preparation-view">
         <PlanningPreparationSummary selectedCourses={selectedCourses.length} invalidCourses={view.invalidCourses.length}
           catalogCourseCount={catalog?.courses.length ?? 0} selectionDisabled={lockedDraft || draftBusy || generating}
           onSelectAllCourses={() => selectCourses(catalog?.courses.map((course) => course.courseId) ?? [])}
@@ -493,12 +526,14 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
           </div>
         </PlanningPreparationSummary>
       </div>
+      )}
     </section>
+    )}
 
     {/* Stage 2: Horario */}
+    {currentStage === 'horario' && (
     <section
       className="planning-stage-panel planning-stage-panel--horario"
-      hidden={currentStage !== 'horario'}
       aria-label="Etapa de horario"
     >
       <fieldset className="academic-scheduling__locked-workspace" disabled={draftBusy}>
@@ -510,40 +545,28 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
         </div>}
         {proposal && <>
           <PlanningStatusBar key={`${proposal.proposalId}:${proposal.editVersion ?? 0}`}
-            teacherNames={Object.fromEntries([...(catalog?.referenceTeachers ?? []), ...resources.teachers].map((teacher) => [teacher.id, teacher.name]))}
-            courseNames={Object.fromEntries((catalog?.courses ?? []).map((course) => [course.courseId, course.name]))}
-            roomNames={Object.fromEntries([...(catalog?.referenceRooms ?? []), ...resources.rooms].map((room) => [room.id, room.name]))}
             proposal={proposal}
-            academicPeriod={state.period}
-            isDraft={!lockedDraft}
-            onApplyAdvisorPatches={async (patches) => {
-              if ((proposal.manuallyAdjustedSectionIds?.length ?? 0) > 0) {
-                const confirmed = await confirm({
-                  title: 'Reemplazar ajustes manuales',
-                  description: 'Aplicar recomendaciones y regenerar el horario descartará los movimientos manuales realizados en esta propuesta. ¿Deseas continuar?',
-                  confirmLabel: 'Aplicar y regenerar',
-                  destructive: true,
-                })
-                if (!confirmed) return false
-              }
-              setApplyingAdvisor(true)
-              try {
-                return await commands.applyAdvisorPatchesAndRegenerate(patches, { proposalId: proposal.proposalId, editVersion: proposal.editVersion ?? 0 })
-              } finally {
-                setApplyingAdvisor(false)
-              }
+            onOpenAssistant={(mode) => {
+              setChatDisplay('window')
+              if (mode === 'diagnose') assistant.diagnose()
             }}
             isLocked={lockedDraft || draftBusy}
+            advisorDisabledReason={draftBusy ? 'Esperando a que termine la operación con la propuesta.' : undefined}
           />
+
+          {state.advisorOutcome?.proposalId === proposal.proposalId
+            && state.advisorOutcome.editVersion === (proposal.editVersion ?? 0)
+            && <AdvisorOutcome outcome={state.advisorOutcome} />}
 
           <PlanningScheduleToolbar proposal={proposal} searchQuery={searchQuery} onSearchChange={setSearchQuery}
             teacherFilter={teacherFilter} onTeacherFilterChange={setTeacherFilter} viewMode={viewMode} onToggleView={handleToggleView} />
           <div className="planning-workbench-container">
             <div className="planning-workbench-main">
+              {viewMode === 'tabla' ? (
               <div
                 className="planning-view-pane planning-view-pane--tabla"
                 style={{
-                  display: viewMode === 'tabla' ? 'flex' : 'none',
+                  display: 'flex',
                   flexDirection: 'column',
                   gap: 'calc(var(--planning-spacing) * 4)',
                 }}
@@ -561,13 +584,9 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
                   searchQuery={searchQuery}
                   teacherFilter={teacherFilter}
                 />
-
               </div>
-
-              <div
-                className="planning-view-pane planning-view-pane--semana"
-                style={{ display: viewMode === 'semana' ? 'block' : 'none' }}
-              >
+              ) : (
+              <div className="planning-view-pane planning-view-pane--semana">
                 <PlanningWeekView
                   proposal={proposal}
                   catalog={catalog}
@@ -584,6 +603,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
                   isLocked={lockedDraft || draftBusy}
                 />
               </div>
+              )}
             </div>
 
             {selectedSectionId && !wideLayout && (
@@ -608,32 +628,44 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
         </>}
       </fieldset>
     </section>
+    )}
 
     {/* Stage 3: Revisión docente */}
+    {currentStage === 'revision' && (
     <section
       className="planning-stage-panel planning-stage-panel--revision"
-      hidden={currentStage !== 'revision'}
       aria-label="Etapa de revisión docente"
     >
       <fieldset className="academic-scheduling__locked-workspace" disabled={lockedDraft || draftBusy}>
         <AcademicTeacherReviewPanel primaryActionId={reviewAction?.id} key={`${draftId ?? 'new'}-${savedReview?.round ?? 0}`} review={savedReview} proposal={proposal} draftId={draftId} draftVersion={draftVersion}
           derivedState={workspaceDirty ? `${savedDraftState === 'ready-for-approval' ? 'La versión guardada está lista para aprobación' : savedDraftState === 'in-review' ? 'La versión guardada está en revisión docente' : savedDraftState === 'ready-for-review' ? 'La versión guardada está lista para revisión' : savedDraftState === 'approved' ? 'La versión guardada está aprobada (simulada)' : savedDraftState === 'published' ? 'La versión guardada está publicada (simulada)' : 'Borrador'}; cambios locales sin guardar` : savedDraftState === 'ready-for-approval' ? 'Lista para aprobación' : savedDraftState === 'in-review' ? 'En revisión docente' : savedDraftState === 'ready-for-review' ? 'Lista para revisión' : savedDraftState === 'approved' ? 'Aprobada (simulada)' : savedDraftState === 'published' ? 'Publicada (simulada)' : 'Borrador'}
           dirty={workspaceDirty} busy={draftBusy} error={reviewError} onSubmit={() => void submitTeacherReview()}
-          onRespond={(teacherId, decision, observation) => void respondTeacherReview(teacherId, decision, observation)} />
+          onRespond={(teacherId, decision, observation) => void respondTeacherReview(teacherId, decision, observation)}
+          onResolveObservations={() => {
+            setChatDisplay('window')
+            assistant.resolveReviewObservations()
+          }} />
       </fieldset>
       {lockedDraft && <p className="academic-scheduling__draft-note" role="status">
         {savedDraftState === 'approved' ? 'Aprobada (simulada).' : 'Publicada (simulada).'} Versión congelada de solo lectura; el horario y las respuestas de revisión no se pueden guardar en este documento.
       </p>}
     </section>
+    )}
 
     {/* Stage 4: Aprobación */}
+    {currentStage === 'aprobacion' && (
     <section
       className="planning-stage-panel planning-stage-panel--aprobacion"
-      hidden={currentStage !== 'aprobacion'}
       aria-label="Etapa de aprobación"
     >
       <AcademicPublicationPanel primaryActionId={approvalAction?.id} draftId={draftId} draftVersion={draftVersion} draftTitle={draftTitle}
-        draftState={savedDraftState} dirty={workspaceDirty} busy={draftBusy || generating || adjusting || demandLoading} onApprove={approveDraft}
+        draftState={savedDraftState} dirty={workspaceDirty} busy={draftBusy || generating || adjusting || demandLoading}
+        hasProposal={Boolean(proposal)}
+        onAuditNormative={() => {
+          setChatDisplay('window')
+          assistant.auditForApproval()
+        }}
+        onApprove={approveDraft}
         onPublish={publishDraft} onFork={forkDraft}
         onError={(message) => commands.edit({ type: 'setDraftError', message })}
         onMessage={(message) => commands.edit({ type: 'setDraftMessage', message })} />
@@ -641,11 +673,12 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
         onFork={(id, version) => void forkDraft(id, version)} potential={demandEstimate}
         finalDemand={Object.fromEntries(selectedCourses.map((courseId) => [courseId, demands[courseId] ?? '']))} />
     </section>
+    )}
     </div>
     </ResizablePanel>
     {inspectorDocked && proposal && <>
       <ResizableHandle withHandle aria-label="Redimensionar detalle de sección" />
-      <ResizablePanel id="planning-section-detail" defaultSize="35%" minSize="20%" maxSize="60%" className="planning-workspace__panel planning-workspace__detail">
+      <ResizablePanel id="planning-section-detail" defaultSize="34%" minSize="24%" maxSize="48%" className="planning-workspace__panel planning-workspace__detail">
               <PlanningInspector docked
                 sectionId={selectedSectionId}
                 proposal={proposal}
@@ -664,28 +697,16 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
       </ResizablePanel>
     </>}
     </ResizablePanelGroup>
-    </ResizablePanel>
-    {railOpen && <>
-      <ResizableHandle withHandle aria-label="Redimensionar asistente" />
-      <ResizablePanel id="planning-rail" defaultSize="30%" minSize="280px" maxSize="45%" className="planning-workspace__panel">
-        <aside className="planning-rail" aria-label="Asistente normativo">
-          <PlanningContextPanel academicPeriod={planningPeriod} chat={chat}
-            expanded={false} onExpandedChange={setChatExpanded} onClose={closeChat} />
-        </aside>
-      </ResizablePanel>
-    </>}
-    </ResizablePanelGroup>
-    <Sheet open={chatInSheet} onOpenChange={(open) => { if (!open) closeChat() }}>
-      <SheetContent side="right" showCloseButton={false} className="planning-copilot-sheet" aria-describedby={undefined}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          document.getElementById('planning-toggle-chat')?.focus({ preventScroll: true })
-        }}>
-        <SheetTitle className="sr-only">Asistente normativo</SheetTitle>
-        <PlanningContextPanel academicPeriod={planningPeriod} chat={chat}
-          expanded={chatExpanded} onExpandedChange={setChatExpanded} onClose={closeChat} />
-      </SheetContent>
-    </Sheet>
+    <PlanningContextPanel
+      academicPeriod={planningPeriod}
+      assistant={assistant}
+      display={chatDisplay}
+      inspectorDocked={inspectorDocked}
+      onClearFocusedSection={() => setSelectedSectionId(null)}
+      onMinimize={() => setChatDisplay('pill')}
+      onRestore={() => setChatDisplay('window')}
+      onClose={closeChat}
+    />
     <Tour open={tourOpen} onOpenChange={setTourOpen} value={tourStep} onValueChange={setTourStep}
       onCloseAutoFocus={(event) => { event.preventDefault(); document.getElementById('planning-tour-guide')?.focus({ preventScroll: true }) }}>
       <TourPortal>

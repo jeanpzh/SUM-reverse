@@ -12,10 +12,20 @@ import { Label } from '../ui/Label'
 import { NativeSelect } from '../ui/NativeSelect'
 import { Textarea } from '../ui/Textarea'
 import { Alert, AlertDescription } from '../ui/Alert'
-import { FileCheck2, CircleHelp, TriangleAlert } from 'lucide-react'
-import { NormativeEvidence } from './NormativeEvidence'
-import { NormativeDetails } from './NormativeDetails'
+import { ExternalLink, FileCheck2, CircleHelp, TriangleAlert } from 'lucide-react'
+import { AdviceDisclosure } from './AdviceDisclosure'
+import { uniqueNormativeCitations } from './normativePresentation'
 import './NormativeAdvice.css'
+
+const MODE_LABELS = { hybrid: 'Híbrida (léxica + semántica)', 'lexical-only': 'Solo léxica', unavailable: 'No disponible' } as const
+const GENERATION_REASONS = {
+  not_configured: 'Proveedor no configurado.',
+  timeout: 'El proveedor superó el tiempo de espera.',
+  upstream_error: 'El proveedor no está disponible.',
+  invalid_llm_output: 'La respuesta del modelo no pasó la validación.',
+  insufficient_evidence: 'Generación omitida por evidencia insuficiente.',
+  disabled: 'Generación con modelo desactivada en este entorno.',
+} as const
 
 export function NormativeAdvice({ advice }: { advice: AcademicNormativeResponse }) {
   validateAcademicNormativeResponse(advice)
@@ -23,6 +33,8 @@ export function NormativeAdvice({ advice }: { advice: AcademicNormativeResponse 
   const conflict = advice.status === 'conflict'
   const hasSources = advice.citations.length > 0
   const unavailable = advice.retrievalMode === 'unavailable'
+  const sources = uniqueNormativeCitations(advice.citations)
+  const gaps = [...new Set(advice.gaps)]
   const Icon = supported ? FileCheck2 : conflict ? TriangleAlert : CircleHelp
   const title = supported ? 'Sustento documental' : conflict ? 'Fuentes en conflicto'
     : unavailable ? 'Consulta documental no disponible' : hasSources ? 'Aplicación sin confirmar' : 'Sin evidencia suficiente'
@@ -62,8 +74,42 @@ export function NormativeAdvice({ advice }: { advice: AcademicNormativeResponse 
     </div>}
     {!supported && <p className="normative-advice__next-step"><strong>Siguiente paso:</strong> {nextStep}</p>}
     <div className="normative-advice__disclosures">
-      <NormativeEvidence citations={advice.citations} />
-      <NormativeDetails advice={advice} />
+      {sources.length > 0 && <AdviceDisclosure label={`Fuentes localizadas (${sources.length})`}>
+        <ol className="normative-advice__citations-list m-0 p-0 list-none">
+          {sources.map((citation) => <li key={citation.id} className="normative-advice__citation-card">
+            <a href={citation.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+              className="normative-advice__citation-link inline-flex items-center gap-1.5">
+              <span>{citation.article} · página PDF {citation.page}</span>
+              <ExternalLink className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+              <span className="sr-only"> (abre en otra pestaña)</span>
+            </a>
+            <span className="normative-advice__meta">{citation.title}</span>
+            <p className="normative-advice__citation-excerpt m-0">«{citation.excerpt}»</p>
+            <div className="normative-advice__meta">
+              Ámbito {citation.scope} · Revisado el {citation.reviewedAt}<br />
+              {citation.effectiveFrom
+                ? `Vigencia registrada: ${citation.effectiveFrom} a ${citation.effectiveTo ?? 'sin fin registrado'}`
+                : 'Entrada en vigencia sin confirmar'}
+              {!citation.effectiveFrom && citation.effectiveTo && ` · Fin registrado: ${citation.effectiveTo}`}
+            </div>
+          </li>)}
+        </ol>
+      </AdviceDisclosure>}
+      {gaps.length > 0 && <AdviceDisclosure label={`Alcance y verificaciones pendientes (${gaps.length})`}>
+        <ul className="normative-advice__list">{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul>
+      </AdviceDisclosure>}
+      <AdviceDisclosure label="Detalles técnicos de la consulta">
+        <dl className="normative-advice__metadata-list">
+          <div><dt>Recuperación</dt><dd>{MODE_LABELS[advice.retrievalMode]}</dd></div>
+          {advice.generation && <div><dt>Generación</dt><dd>{advice.generation.mode === 'llm-assisted'
+            ? advice.generation.providerLabel ?? 'IA asistida' : 'extractiva'}</dd></div>}
+          <div><dt>Estado de la respuesta</dt><dd>{advice.status}</dd></div>
+          <div><dt>Filtro de régimen docente</dt><dd>{advice.context.teacherType === 'unknown' ? 'Sin especificar (consulta general)' : advice.context.teacherType}</dd></div>
+          <div><dt>Fecha consultada</dt><dd>{advice.context.asOf}</dd></div>
+          <div><dt>Ámbito consultado</dt><dd>FISI · {advice.context.academicPeriod}</dd></div>
+        </dl>
+        {advice.generation?.fallbackReason && <p className="m-0">{GENERATION_REASONS[advice.generation.fallbackReason]}</p>}
+      </AdviceDisclosure>
     </div>
   </section>
 }

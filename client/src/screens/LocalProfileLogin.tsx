@@ -46,7 +46,11 @@ function LocalProfileChooser({ operationalRunId, invalidRunId }: { operationalRu
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        setLoadError(error instanceof Error ? error.message : 'No se pudo cargar el catálogo local.')
+        const raw = error instanceof Error ? error.message : ''
+        const friendly = /contrato/i.test(raw)
+          ? 'No se pudo conectar con el servicio de perfiles locales. Verifica que el backend estudiantil esté activo o vuelve a los módulos.'
+          : raw || 'No se pudo cargar el catálogo local.'
+        setLoadError(friendly)
         setLoading(false)
       })
     return () => controller.abort()
@@ -105,7 +109,10 @@ function LocalProfileChooser({ operationalRunId, invalidRunId }: { operationalRu
         {loadError && (
           <div className="local-profile-login-error" role="alert">
             <p>{loadError}</p>
-            <button type="button" onClick={() => { setLoadError(null); setLoading(true); setRetry((value) => value + 1) }}>Reintentar</button>
+            <div className="local-profile-login-error-actions">
+              <button type="button" onClick={() => { setLoadError(null); setLoading(true); setRetry((value) => value + 1) }}>Reintentar</button>
+              <a href="/local/modulos" className="local-profile-login-back">Volver a módulos</a>
+            </div>
           </div>
         )}
         {catalog && (

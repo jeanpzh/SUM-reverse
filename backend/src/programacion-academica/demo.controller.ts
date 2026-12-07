@@ -48,6 +48,14 @@ export class DemoController {
     return queryNormative(body)
   }
 
+  @Post('asistente/turnos')
+  @HttpCode(200)
+  async assistantTurn(@Req() request: Request, @Headers('origin') origin: string | undefined, @Headers('sec-fetch-site') fetchSite: string | undefined, @Body() body: unknown) {
+    await this.access.assertAllowed(request)
+    assertWriteScope(request, origin, fetchSite)
+    return this.proposals.runAssistantTurn(body)
+  }
+
   @Post('propuestas')
   @HttpCode(200)
   async createProposal(@Req() request: Request, @Headers('origin') origin: string | undefined, @Headers('sec-fetch-site') fetchSite: string | undefined, @Body() body: unknown) {

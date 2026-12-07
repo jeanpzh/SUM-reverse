@@ -35,6 +35,7 @@ const pairs = [
   ['planning-border-control', 'planning-surface-subtle', 3],
   ['planning-focus-ring', 'planning-surface-subtle', 3],
   ['planning-primary', 'planning-surface-subtle', 4.5],
+  ['planning-primary', 'planning-selected', 4.5],
   ['planning-muted', 'planning-surface-subtle', 4.5],
   ['planning-success', 'planning-surface', 4.5],
   ['planning-warning', 'planning-surface', 4.5],

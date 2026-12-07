@@ -8,17 +8,6 @@ import { CloseIcon } from './CloseIcon'
 import { useReturnFocus } from './returnFocus'
 
 const Sheet = SheetPrimitive.Root
-const SheetTrigger = SheetPrimitive.Trigger
-const SheetClose = SheetPrimitive.Close
-
-function SheetPortal(props: ComponentProps<typeof SheetPrimitive.Portal>) {
-  const container = usePlanningPortalContainer()
-  return <SheetPrimitive.Portal container={container} {...props} />
-}
-
-function SheetOverlay({ className, ...props }: ComponentProps<typeof SheetPrimitive.Overlay>) {
-  return <SheetPrimitive.Overlay className={cn('fixed inset-0 z-[999] bg-overlay', className)} {...props} />
-}
 
 const sheetVariants = cva('fixed z-[1000] flex flex-col gap-4 overflow-y-auto box-border bg-background p-6 text-foreground shadow-planning', {
   variants: {
@@ -32,15 +21,12 @@ const sheetVariants = cva('fixed z-[1000] flex flex-col gap-4 overflow-y-auto bo
   defaultVariants: { side: 'right' },
 })
 
-interface SheetContentProps extends ComponentProps<typeof SheetPrimitive.Content>, VariantProps<typeof sheetVariants> {
-  showCloseButton?: boolean
-}
-
-function SheetContent({ side = 'right', className, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }: SheetContentProps) {
+function SheetContent({ side = 'right', className, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }: ComponentProps<typeof SheetPrimitive.Content> & VariantProps<typeof sheetVariants> & { showCloseButton?: boolean }) {
+  const container = usePlanningPortalContainer()
   const returnFocus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
   return (
-    <SheetPortal>
-      <SheetOverlay />
+    <SheetPrimitive.Portal container={container}>
+      <SheetPrimitive.Overlay className="fixed inset-0 z-[999] bg-overlay" />
       <SheetPrimitive.Content className={cn(sheetVariants({ side }), className)} {...props} {...returnFocus}>
         {children}
         {showCloseButton && (
@@ -50,16 +36,12 @@ function SheetContent({ side = 'right', className, children, showCloseButton = t
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>
-    </SheetPortal>
+    </SheetPrimitive.Portal>
   )
 }
 
 function SheetHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('flex flex-col gap-2 pr-8 text-left', className)} {...props} />
-}
-
-function SheetFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
 }
 
 function SheetTitle({ className, ...props }: ComponentProps<typeof SheetPrimitive.Title>) {
@@ -70,4 +52,4 @@ function SheetDescription({ className, ...props }: ComponentProps<typeof SheetPr
   return <SheetPrimitive.Description className={cn('m-0 text-sm text-muted-foreground', className)} {...props} />
 }
 
-export { Sheet, SheetPortal, SheetOverlay, SheetTrigger, SheetClose, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription }
+export { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription }

@@ -3,6 +3,7 @@ import type {
   AcademicAdvisorBottleneck,
   AcademicAdvisorRecommendation,
   AcademicAdvisorResponse,
+  AcademicAssistantReviewContext,
   AcademicCatalog,
   AcademicPlanningResources,
   AcademicProposal,
@@ -23,7 +24,14 @@ export function engineUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   const candidate = raw || DEFAULT_ENGINE_URL
   try {
     const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]', '::1'].includes(parsed.hostname)) return null
+    if (
+      parsed.protocol !== 'http:' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      !['127.0.0.1', 'localhost', '[::1]', '::1'].includes(parsed.hostname)
+    ) return null
     return parsed.toString().replace(/\/$/, '')
   } catch {
     return null
@@ -41,6 +49,11 @@ export async function trySolveWithPythonEngine(
   catalog: AcademicCatalog,
   resources: AcademicPlanningResources,
   fetchImpl: typeof fetch = globalThis.fetch,
+  preservation?: {
+    existingAssignments?: AcademicAssignment[]
+    preserveExistingAssignments?: boolean
+    priorityPreserveTeacherIds?: string[]
+  },
 ): Promise<GeneratorResult | null> {
   const baseUrl = engineUrl()
   if (!baseUrl) return null
@@ -74,6 +87,15 @@ export async function trySolveWithPythonEngine(
     startStepMinutes: input.startStepMinutes,
     allocationPolicy: input.allocationPolicy ?? 'preferences',
     ...(input.planningPolicy ? { planningPolicy: input.planningPolicy } : {}),
+    ...(preservation?.preserveExistingAssignments && preservation.existingAssignments?.length
+      ? {
+          preserveExistingAssignments: true,
+          existingAssignments: preservation.existingAssignments,
+          ...(preservation.priorityPreserveTeacherIds?.length
+            ? { priorityPreserveTeacherIds: preservation.priorityPreserveTeacherIds }
+            : {}),
+        }
+      : {}),
     maxTimeSeconds: 2.5,
   }
 
@@ -122,43 +144,6 @@ export async function trySolveWithPythonEngine(
   }
 }
 
-class LocalPrivacyCodec {
-  private readonly idToAlias = new Map<string, string>()
-  private readonly aliasToName = new Map<string, string>()
-  private readonly nameToAlias = new Map<string, string>()
-
-  constructor(teachers: Array<{ id: string; name: string }>) {
-    const sorted = [...teachers].sort((a, b) => a.id.localeCompare(b.id))
-    sorted.forEach((teacher, index) => {
-      const alias = `DOCENTE_${String(index + 1).padStart(3, '0')}`
-      const clean = teacher.name.trim() || teacher.id
-      this.idToAlias.set(teacher.id, alias)
-      this.aliasToName.set(alias, clean)
-      this.nameToAlias.set(clean, alias)
-    })
-  }
-
-  sanitize(text: string): string {
-    let output = text
-    const names = [...this.nameToAlias.keys()].sort((a, b) => b.length - a.length)
-    for (const name of names) {
-      if (name.length >= 3) {
-        output = output.replaceAll(name, this.nameToAlias.get(name)!)
-      }
-    }
-    return output
-  }
-
-  rehydrate(text: string): string {
-    let output = text
-    const aliases = [...this.aliasToName.keys()].sort((a, b) => b.length - a.length)
-    for (const alias of aliases) {
-      output = output.replaceAll(alias, this.aliasToName.get(alias)!)
-    }
-    return output
-  }
-}
-
 export function buildLocalDeterministicAdvisor(
   proposal: AcademicProposal,
   input: GeneratorInput,
@@ -168,25 +153,47 @@ export function buildLocalDeterministicAdvisor(
   summary: string
   bottlenecks: AcademicAdvisorBottleneck[]
   recommendations: AcademicAdvisorRecommendation[]
-  codec: LocalPrivacyCodec
 } {
-  const courseById = new Map(input.courses.map((c) => [c.courseId, c]))
-  const catalogCourseById = new Map(catalog.courses.map((c) => [c.courseId, c]))
-  const teacherById = new Map(input.teachers.map((t) => [t.id, t]))
-  const teacherNameById = new Map(resources.teachers.map((t) => [t.id, t.name]))
+  const courseById = new Map<string, GeneratorInput['courses'][number]>()
+  for (const c of input.courses) courseById.set(c.courseId, c)
+  const catalogCourseById = new Map<string, AcademicCatalog['courses'][number]>()
+  for (const c of catalog.courses) catalogCourseById.set(c.courseId, c)
+  const teacherById = new Map<string, GeneratorInput['teachers'][number]>()
+  for (const t of input.teachers) teacherById.set(t.id, t)
+  const teacherNameById = new Map<string, string>()
+  const workspaceTeacherIds = new Set<string>()
+  for (const t of resources.teachers) {
+    teacherNameById.set(t.id, t.name)
+    workspaceTeacherIds.add(t.id)
+  }
   const hasPolicy = Boolean(input.planningPolicy)
 
-  const allKnownTeachers = [
-    ...resources.teachers.map((t) => ({ id: t.id, name: t.name })),
-    ...(catalog.referenceTeachers ?? []).map((t) => ({ id: t.id, name: t.name })),
-  ]
-  const codec = new LocalPrivacyCodec(allKnownTeachers)
-
   const pendingByCourse = new Map<string, AcademicProposal['pending']>()
+  const pendingSections = new Set<string>()
+  let seniorPendingCount = 0
   for (const item of proposal.pending) {
-    const list = pendingByCourse.get(item.courseId) ?? []
+    pendingSections.add(item.sectionId)
+    if ((courseById.get(item.courseId)?.cycle ?? 0) >= 7) seniorPendingCount += 1
+    let list = pendingByCourse.get(item.courseId)
+    if (!list) {
+      list = []
+      pendingByCourse.set(item.courseId, list)
+    }
     list.push(item)
-    pendingByCourse.set(item.courseId, list)
+  }
+
+  // Pre-index eligible teachers only for courses with pending sessions.
+  const eligibleByCourse = new Map<string, GeneratorInput['teachers']>()
+  for (const teacher of input.teachers) {
+    for (const courseId of teacher.courseIds) {
+      if (!pendingByCourse.has(courseId) || !isEligibleTeacher(teacher, courseId, hasPolicy)) continue
+      let list = eligibleByCourse.get(courseId)
+      if (!list) {
+        list = []
+        eligibleByCourse.set(courseId, list)
+      }
+      list.push(teacher)
+    }
   }
 
   const assignedMinutesByTeacher = new Map<string, number>()
@@ -208,13 +215,15 @@ export function buildLocalDeterministicAdvisor(
 
   const reservedByTeacher = new Map<string, number>()
   for (const [courseId, pendingItems] of pendingByCourse) {
-    const eligible = input.teachers.filter((t) => isEligibleTeacher(t, courseId, hasPolicy))
-    if (!eligible.length) continue
-    const pendingMinutes = pendingItems.reduce((sum, item) => sum + item.durationMinutes, 0)
-    const spareMinutes = eligible.reduce(
-      (sum, t) => sum + Math.max(0, t.maxWeeklyMinutes + (extraByTeacher.get(t.id) ?? 0) - (assignedMinutesByTeacher.get(t.id) ?? 0) - (reservedByTeacher.get(t.id) ?? 0)),
-      0,
-    )
+    const eligible = eligibleByCourse.get(courseId)
+    if (!eligible || !eligible.length) continue
+    let pendingMinutes = 0
+    for (const item of pendingItems) pendingMinutes += item.durationMinutes
+    let spareMinutes = 0
+    for (const t of eligible) {
+      const spare = t.maxWeeklyMinutes + (extraByTeacher.get(t.id) ?? 0) - (assignedMinutesByTeacher.get(t.id) ?? 0) - (reservedByTeacher.get(t.id) ?? 0)
+      if (spare > 0) spareMinutes += spare
+    }
     if (spareMinutes < pendingMinutes) {
       const deficit = pendingMinutes - spareMinutes
       deficitSessionCount += pendingItems.length
@@ -231,9 +240,12 @@ export function buildLocalDeterministicAdvisor(
           const add = Math.min(roomLeft, Math.max(60, rounded))
           if (add > 0) {
             extraByTeacher.set(teacher.id, currentExtra + add)
-            const set = unlockedByTeacher.get(teacher.id) ?? new Set<string>()
-            pendingItems.forEach((p) => set.add(p.sectionId))
-            unlockedByTeacher.set(teacher.id, set)
+            let set = unlockedByTeacher.get(teacher.id)
+            if (!set) {
+              set = new Set<string>()
+              unlockedByTeacher.set(teacher.id, set)
+            }
+            for (const p of pendingItems) set.add(p.sectionId)
           }
         }
       }
@@ -244,6 +256,7 @@ export function buildLocalDeterministicAdvisor(
       const take = Math.min(remaining, spare)
       reservedByTeacher.set(teacher.id, (reservedByTeacher.get(teacher.id) ?? 0) + take)
       remaining -= take
+      if (remaining <= 0) break
     }
   }
 
@@ -288,17 +301,15 @@ export function buildLocalDeterministicAdvisor(
 
   // 2. Planning window exceptions
   const policy = input.planningPolicy
-  const seniorPending = proposal.pending.filter((p) => (courseById.get(p.courseId)?.cycle ?? 0) >= 7)
   if (policy && (!policy.allowAfternoon || !policy.allowSaturday)) {
-    const needAfternoon = !policy.allowAfternoon && seniorPending.length > 0
+    const needAfternoon = !policy.allowAfternoon && seniorPendingCount > 0
     const needSaturday = !policy.allowSaturday && proposal.pending.length > 6
     if (needAfternoon || needSaturday) {
-      const pendingSections = new Set(proposal.pending.map((p) => p.sectionId))
       bottlenecks.push({
         category: 'planning_window',
         title: 'Restricción de franja horaria en ciclos VII–X y cierre de sábado',
-        detail: `Los cursos de ciclos superiores se concentran entre 18:00 y 22:00 (${seniorPending.length} componentes pendientes) sin excepción de tarde ni mañana de sábado.`,
-        affectedSessionCount: needAfternoon ? seniorPending.length : proposal.pending.length,
+        detail: `Los cursos de ciclos superiores se concentran entre 18:00 y 22:00 (${seniorPendingCount} componentes pendientes) sin excepción de tarde ni mañana de sábado.`,
+        affectedSessionCount: needAfternoon ? seniorPendingCount : proposal.pending.length,
       })
       recommendations.push({
         id: 'rec-enable-planning-window',
@@ -316,25 +327,53 @@ export function buildLocalDeterministicAdvisor(
   }
 
   // 3. Reference resources missing from workspace
-  const workspaceTeacherIds = new Set(resources.teachers.map((t) => t.id))
+  const missingTeacherSet = new Set<string>()
   const missingTeacherIds: string[] = []
   let unqualifiedCount = 0
+  const unqualifiedCourseIds: string[] = []
   for (const [courseId, pendingItems] of pendingByCourse) {
-    const eligible = input.teachers.filter((t) => isEligibleTeacher(t, courseId, hasPolicy))
-    if (!eligible.length) {
+    const eligible = eligibleByCourse.get(courseId)
+    if (!eligible || !eligible.length) {
       unqualifiedCount += pendingItems.length
-      for (const refTeacher of catalog.referenceTeachers ?? []) {
-        if (!workspaceTeacherIds.has(refTeacher.id) && refTeacher.courseIds.includes(courseId) && !missingTeacherIds.includes(refTeacher.id)) {
-          missingTeacherIds.push(refTeacher.id)
+      unqualifiedCourseIds.push(courseId)
+    }
+  }
+  if (unqualifiedCourseIds.length > 0 && (catalog.referenceTeachers?.length ?? 0) > 0) {
+    const unqualifiedSet = new Set(unqualifiedCourseIds)
+    const refTeachersByCourse = new Map<string, string[]>()
+    for (const refTeacher of catalog.referenceTeachers ?? []) {
+      if (workspaceTeacherIds.has(refTeacher.id)) continue
+      for (const cid of refTeacher.courseIds) {
+        if (!unqualifiedSet.has(cid)) continue
+        let list = refTeachersByCourse.get(cid)
+        if (!list) {
+          list = []
+          refTeachersByCourse.set(cid, list)
+        }
+        list.push(refTeacher.id)
+      }
+    }
+    for (const courseId of unqualifiedCourseIds) {
+      for (const refId of refTeachersByCourse.get(courseId) ?? []) {
+        if (!missingTeacherSet.has(refId)) {
+          missingTeacherSet.add(refId)
+          missingTeacherIds.push(refId)
         }
       }
     }
   }
-  const workspaceRoomIds = new Set(resources.rooms.map((r) => r.id))
   const hasRoomIssue = proposal.diagnostics.some((d) => d.code === 'NO_COMPATIBLE_ROOM' || d.code === 'ROOM_CAPACITY')
-  const missingRoomIds = hasRoomIssue
-    ? (catalog.referenceRooms ?? []).filter((r) => !workspaceRoomIds.has(r.id)).map((r) => r.id).slice(0, 6)
-    : []
+  const missingRoomIds: string[] = []
+  if (hasRoomIssue && (catalog.referenceRooms?.length ?? 0) > 0) {
+    const workspaceRoomIds = new Set<string>()
+    for (const r of resources.rooms) workspaceRoomIds.add(r.id)
+    for (const r of catalog.referenceRooms ?? []) {
+      if (!workspaceRoomIds.has(r.id)) {
+        missingRoomIds.push(r.id)
+        if (missingRoomIds.length >= 6) break
+      }
+    }
+  }
 
   if (missingTeacherIds.length > 0 || missingRoomIds.length > 0) {
     bottlenecks.push({
@@ -390,9 +429,49 @@ export function buildLocalDeterministicAdvisor(
     })
   }
 
-  const pendingSectionsCount = new Set(proposal.pending.map((p) => p.sectionId)).size
-  const summary = `La propuesta cubre ${proposal.counts.scheduledSessions}/${proposal.counts.requiredSessions} componentes requeridos y deja ${proposal.pending.length} componentes pendientes en ${pendingSectionsCount} sección(es). Se detectaron ${bottlenecks.length} cuello(s) de botella y ${recommendations.length} recomendación(es) accionables.`
-  return { summary, bottlenecks, recommendations, codec }
+  const summary = `La propuesta cubre ${proposal.counts.scheduledSessions}/${proposal.counts.requiredSessions} componentes requeridos y deja ${proposal.pending.length} componentes pendientes en ${pendingSections.size} sección(es). Se detectaron ${bottlenecks.length} cuello(s) de botella y ${recommendations.length} recomendación(es) accionables.`
+  return { summary, bottlenecks, recommendations }
+}
+
+export function buildPythonAdvisorProposalPayload(
+  proposal: AcademicProposal,
+  input: GeneratorInput,
+  resources: AcademicPlanningResources,
+  requirements: RequiredSession[],
+  catalog: AcademicCatalog,
+  selectedRecommendationIds?: string[],
+  reviewContext?: AcademicAssistantReviewContext,
+) {
+  const teacherNames = new Map(resources.teachers.map((t) => [t.id, t.name]))
+  const roomNames = new Map(resources.rooms.map((r) => [r.id, r.name]))
+  const courseNames = new Map(catalog.courses.map((c) => [c.courseId, c.name]))
+  const sections = prepareGeneratorInput(input).schedule.sections
+  return {
+    ...(selectedRecommendationIds ? { selectedRecommendationIds } : {}),
+    windows: input.windows,
+    startStepMinutes: input.startStepMinutes,
+    proposalId: proposal.proposalId,
+    editVersion: proposal.editVersion ?? 0,
+    courses: input.courses.map((c) => ({ ...c, name: courseNames.get(c.courseId) ?? c.courseId })),
+    teachers: input.teachers.map((t) => ({ ...t, name: teacherNames.get(t.id) ?? t.id })),
+    rooms: input.rooms.map((r) => ({ ...r, name: roomNames.get(r.id) ?? r.id })),
+    sections,
+    requirements,
+    assignments: proposal.assignments.map((a) => ({
+      id: a.sessionId,
+      sectionId: a.sectionId,
+      teacherId: a.teacherId,
+      roomId: a.roomId,
+      interval: { day: a.day, startMinute: a.startMinute, endMinute: a.endMinute },
+      ...(a.sessionType ? { sessionType: a.sessionType } : {}),
+    })),
+    pending: proposal.pending,
+    diagnostics: proposal.diagnostics,
+    ...(input.planningPolicy ? { planningPolicy: input.planningPolicy } : {}),
+    referenceTeachers: catalog.referenceTeachers ?? [],
+    referenceRooms: (catalog.referenceRooms ?? []).map(({ id, name, capacity, kind }) => ({ id, name, capacity, kind })),
+    ...(reviewContext ? { reviewContext } : {}),
+  }
 }
 
 export async function analyzeProposalAdvisor(
@@ -406,35 +485,14 @@ export async function analyzeProposalAdvisor(
 ): Promise<AcademicAdvisorResponse> {
   const baseUrl = engineUrl()
   if (baseUrl) {
-    const teacherNames = new Map(resources.teachers.map((t) => [t.id, t.name]))
-    const roomNames = new Map(resources.rooms.map((r) => [r.id, r.name]))
-    const courseNames = new Map(catalog.courses.map((c) => [c.courseId, c.name]))
-    const sections = prepareGeneratorInput(input).schedule.sections
-    const payload = {
-      selectedRecommendationIds,
-      windows: input.windows,
-      startStepMinutes: input.startStepMinutes,
-      proposalId: proposal.proposalId,
-      editVersion: proposal.editVersion ?? 0,
-      courses: input.courses.map((c) => ({ ...c, name: courseNames.get(c.courseId) ?? c.courseId })),
-      teachers: input.teachers.map((t) => ({ ...t, name: teacherNames.get(t.id) ?? t.id })),
-      rooms: input.rooms.map((r) => ({ ...r, name: roomNames.get(r.id) ?? r.id })),
-      sections,
+    const payload = buildPythonAdvisorProposalPayload(
+      proposal,
+      input,
+      resources,
       requirements,
-      assignments: proposal.assignments.map((a) => ({
-        id: a.sessionId,
-        sectionId: a.sectionId,
-        teacherId: a.teacherId,
-        roomId: a.roomId,
-        interval: { day: a.day, startMinute: a.startMinute, endMinute: a.endMinute },
-        ...(a.sessionType ? { sessionType: a.sessionType } : {}),
-      })),
-      pending: proposal.pending,
-      diagnostics: proposal.diagnostics,
-      ...(input.planningPolicy ? { planningPolicy: input.planningPolicy } : {}),
-      referenceTeachers: catalog.referenceTeachers ?? [],
-      referenceRooms: (catalog.referenceRooms ?? []).map(({ id, name, capacity, kind }) => ({ id, name, capacity, kind })),
-    }
+      catalog,
+      selectedRecommendationIds,
+    )
 
     try {
       const response = await fetchImpl(`${baseUrl}/v1/advisor`, {

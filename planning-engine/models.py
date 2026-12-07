@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from normative import NormativeResponse
 
 
@@ -9,6 +9,83 @@ class TimeInterval(BaseModel):
     day: int = Field(ge=1, le=7)
     startMinute: int = Field(ge=0, le=1439)
     endMinute: int = Field(ge=1, le=1440)
+
+
+class CourseWindowConstraint(BaseModel):
+    allowedDays: list[int] | None = Field(default=None, exclude_if=lambda value: value is None)
+    minStartMinute: int | None = Field(default=None, ge=0, le=1439, exclude_if=lambda value: value is None)
+    maxEndMinute: int | None = Field(default=None, ge=1, le=1440, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> CourseWindowConstraint:
+        if self.allowedDays is None and self.minStartMinute is None and self.maxEndMinute is None:
+            raise ValueError("CourseWindowConstraint requires at least one bound")
+        if self.allowedDays is not None:
+            if not self.allowedDays or any(d < 1 or d > 7 for d in self.allowedDays):
+                raise ValueError("allowedDays must be a non-empty list of days 1..7")
+            if len(set(self.allowedDays)) != len(self.allowedDays):
+                raise ValueError("allowedDays must not contain duplicates")
+        if (
+            self.minStartMinute is not None
+            and self.maxEndMinute is not None
+            and self.minStartMinute >= self.maxEndMinute
+        ):
+            raise ValueError("minStartMinute must be less than maxEndMinute")
+        return self
+
+
+def subtract_intervals(
+    availability: list[TimeInterval],
+    blocked: list[TimeInterval],
+) -> list[TimeInterval]:
+    """Exact half-open [startMinute, endMinute) subtraction per day, sorted and merged."""
+    segments: list[tuple[int, int, int]] = [
+        (w.day, w.startMinute, w.endMinute) for w in availability if w.startMinute < w.endMinute
+    ]
+    for b in blocked:
+        if b.startMinute >= b.endMinute:
+            continue
+        next_segs: list[tuple[int, int, int]] = []
+        for day, start, end in segments:
+            if day != b.day or end <= b.startMinute or start >= b.endMinute:
+                next_segs.append((day, start, end))
+                continue
+            if start < b.startMinute:
+                next_segs.append((day, start, b.startMinute))
+            if end > b.endMinute:
+                next_segs.append((day, b.endMinute, end))
+        segments = next_segs
+    segments.sort()
+    merged: list[tuple[int, int, int]] = []
+    for day, start, end in segments:
+        if merged and merged[-1][0] == day and start <= merged[-1][2]:
+            d, s, e = merged[-1]
+            merged[-1] = (d, s, max(e, end))
+        else:
+            merged.append((day, start, end))
+    return [TimeInterval(day=d, startMinute=s, endMinute=e) for d, s, e in merged]
+
+
+def merge_course_window_constraint(
+    previous: CourseWindowConstraint | None,
+    *,
+    allowedDays: list[int] | None = None,
+    minStartMinute: int | None = None,
+    maxEndMinute: int | None = None,
+) -> CourseWindowConstraint:
+    days = (
+        sorted(set(allowedDays))
+        if allowedDays is not None
+        else (list(previous.allowedDays) if previous and previous.allowedDays is not None else None)
+    )
+    min_s = minStartMinute if minStartMinute is not None else (previous.minStartMinute if previous else None)
+    max_e = maxEndMinute if maxEndMinute is not None else (previous.maxEndMinute if previous else None)
+    if min_s is not None and max_e is not None and min_s >= max_e:
+        if minStartMinute is not None and maxEndMinute is None:
+            max_e = None
+        elif maxEndMinute is not None and minStartMinute is None:
+            min_s = None
+    return CourseWindowConstraint(allowedDays=days, minStartMinute=min_s, maxEndMinute=max_e)
 
 
 class SectionLimit(BaseModel):
@@ -57,6 +134,7 @@ class CourseInput(BaseModel):
     deliveryMode: Literal["continuous", "split"] = "continuous"
     cycle: int | None = None
     sectionCapacities: list[SectionCapacityOverride] | None = None
+    windowConstraint: CourseWindowConstraint | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PlanningPolicyInput(BaseModel):
@@ -109,6 +187,9 @@ class SolveScheduleRequest(BaseModel):
     allocationPolicy: Literal["preferences", "balanced", "first-feasible"] = "preferences"
     planningPolicy: PlanningPolicyInput | None = None
     maxTimeSeconds: float = Field(default=3.0, gt=0.1, le=10.0)
+    existingAssignments: list[AssignmentOutput] | None = None
+    preserveExistingAssignments: bool = False
+    priorityPreserveTeacherIds: list[str] | None = None
 
 
 class SolveScheduleResponse(BaseModel):
@@ -163,11 +244,42 @@ class IncorporateReferenceResourcePatch(BaseModel):
     roomIds: list[str]
 
 
+class RestrictTeacherAvailabilityPatch(BaseModel):
+    kind: Literal["restrict_teacher_availability"] = "restrict_teacher_availability"
+    teacherId: str
+    blockedIntervals: list[TimeInterval] = Field(min_length=1, max_length=32)
+
+
+class RestrictCourseWindowPatch(BaseModel):
+    kind: Literal["restrict_course_window"] = "restrict_course_window"
+    courseIds: list[str] = Field(min_length=1)
+    allowedDays: list[int] | None = Field(default=None, exclude_if=lambda value: value is None)
+    minStartMinute: int | None = Field(default=None, ge=0, le=1439, exclude_if=lambda value: value is None)
+    maxEndMinute: int | None = Field(default=None, ge=1, le=1440, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _validate_window(self) -> RestrictCourseWindowPatch:
+        CourseWindowConstraint(
+            allowedDays=self.allowedDays,
+            minStartMinute=self.minStartMinute,
+            maxEndMinute=self.maxEndMinute,
+        )
+        return self
+
+
+class PreserveExistingAssignmentsPatch(BaseModel):
+    kind: Literal["preserve_existing_assignments"] = "preserve_existing_assignments"
+    preserveManualOnly: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
 AcademicAdvisorPatch = (
     IncreaseTeacherLoadPatch
     | EnablePlanningWindowPatch
     | ChangeDeliveryModePatch
     | IncorporateReferenceResourcePatch
+    | RestrictTeacherAvailabilityPatch
+    | RestrictCourseWindowPatch
+    | PreserveExistingAssignmentsPatch
 )
 
 
@@ -190,12 +302,7 @@ class AdvisorRecommendation(BaseModel):
     rationale: str
     impactSummary: str
     recommendedByDefault: bool
-    patch: (
-        IncreaseTeacherLoadPatch
-        | EnablePlanningWindowPatch
-        | ChangeDeliveryModePatch
-        | IncorporateReferenceResourcePatch
-    )
+    patch: AcademicAdvisorPatch
 
 
 class AdvisorSource(BaseModel):
@@ -220,6 +327,17 @@ class PendingSessionItem(BaseModel):
     durationMinutes: int
 
 
+class ReviewObservationInput(BaseModel):
+    teacherId: str
+    observation: str
+
+
+class ReviewContextInput(BaseModel):
+    round: int = Field(ge=1, le=100)
+    observations: list[ReviewObservationInput] = Field(default_factory=list, max_length=64)
+    conformingTeacherIds: list[str] = Field(default_factory=list, max_length=256)
+
+
 class AdvisorAnalyzeRequest(BaseModel):
     proposalId: str
     editVersion: int = Field(ge=0)
@@ -237,6 +355,7 @@ class AdvisorAnalyzeRequest(BaseModel):
     selectedRecommendationIds: list[str] | None = None
     referenceTeachers: list[ReferenceTeacherInput] = Field(default_factory=list)
     referenceRooms: list[ReferenceRoomInput] = Field(default_factory=list)
+    reviewContext: ReviewContextInput | None = None
 
 
 class AdvisorVerifiedImpact(BaseModel):
@@ -248,6 +367,10 @@ class AdvisorVerifiedImpact(BaseModel):
     totalSections: int = Field(ge=0)
     recommendationIds: list[str]
     solverStatus: Literal["complete", "impossible", "search-limit"]
+    preservedSections: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    movedSections: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    preservedConformities: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    totalConformities: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
 
 
 class AdvisorReasoningStep(BaseModel):

@@ -1,8 +1,6 @@
 .planning-root .screen-academic-scheduling { min-width: 0; color: var(--planning-text); }
 .planning-root .screen-academic-scheduling .page-title { margin-bottom: 1rem; }
-.academic-scheduling__notice,
 .academic-scheduling__panel,
-.academic-scheduling__result,
 .academic-scheduling__section {
   margin: 1rem 0;
   padding: 1.15rem 1.25rem;
@@ -10,30 +8,15 @@
   border-radius: var(--planning-radius-panel);
   background: var(--planning-surface);
 }
-.academic-scheduling__notice { display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; color: var(--planning-muted); font-size: var(--text-data); }
-.academic-scheduling__notice strong { color: var(--planning-warning); }
-.academic-scheduling__draft-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .academic-scheduling__draft-actions { display: flex; flex-wrap: wrap; min-width: 0; gap: 8px; }
 .academic-scheduling__draft-note { margin: 0.45rem 0 0; color: var(--planning-muted); font-size: var(--text-meta); }
 .academic-scheduling__saved-proposals { display: grid; gap: 0.45rem; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--planning-border); }
 .academic-scheduling__saved-proposals > p { margin: 0; color: var(--planning-muted); font-size: var(--text-meta); }
 .academic-scheduling__saved-row { min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--planning-border); font-size: var(--planning-text-sm); overflow-wrap: anywhere; }
 .academic-scheduling__saved-row > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; color: var(--planning-muted); }
-.academic-scheduling__provenance { flex-basis: 100%; color: var(--planning-muted); }
-.academic-scheduling__panel-heading,
-.academic-scheduling__result-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.academic-scheduling__panel-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--planning-muted); font-size: var(--text-meta); }
-.academic-scheduling__panel-heading h3,
-.academic-scheduling__result h3,
 .academic-scheduling__section h3 { margin: 0; color: var(--planning-text); font-size: var(--text-section); }
-.academic-scheduling__panel-heading p,
-.academic-scheduling__result-heading p,
-.academic-scheduling__resource-note { margin: 0.35rem 0 0; color: var(--planning-muted); font-size: var(--text-data); }
-.academic-scheduling__revision { padding: 0.2rem 0.5rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-selected); color: var(--planning-primary); font-size: var(--text-meta); font-weight: 650; }
-.academic-scheduling__courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0.75rem; margin-top: 1rem; }
+.academic-scheduling__resource-note { margin: 0.35rem 0 0.75rem; color: var(--planning-muted); font-size: var(--text-data); }
 .academic-scheduling__course { min-width: 0; padding: 0.9rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-panel); background: var(--planning-canvas); }
-.academic-scheduling__course-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.6rem; color: var(--planning-text); }
-.academic-scheduling__course-title span { color: var(--planning-muted); font-size: var(--text-meta); }
 .academic-scheduling__course .academic-scheduling__selection { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.65rem; font-weight: 600; }
 .academic-scheduling__selection input { width: auto; margin: 0; accent-color: var(--planning-primary); }
 .academic-scheduling__course label { display: grid; gap: 0.35rem; margin-top: 0.8rem; font-size: var(--text-meta); font-weight: 600; }
@@ -41,7 +24,7 @@
 .academic-scheduling__course select { width: 100%; box-sizing: border-box; padding: 0.5rem 0.6rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-surface); color: var(--planning-text); font: inherit; font-variant-numeric: tabular-nums; }
 .planning-root .academic-scheduling__course input:disabled,
 .planning-root .academic-scheduling__course select:disabled { color: var(--planning-muted); background: var(--planning-canvas); cursor: not-allowed; }
-.academic-scheduling__course input:focus-visible { outline: 2px solid var(--planning-primary); outline-offset: 1px; }
+.academic-scheduling__course input:focus-visible,
 .academic-scheduling__course select:focus-visible { outline: 2px solid var(--planning-primary); outline-offset: 1px; }
 .academic-scheduling__history { margin-top: 0.85rem; border-top: 1px solid var(--planning-border); padding-top: 0.65rem; }
 .academic-scheduling__history-content { display: grid; gap: 0.7rem; margin-top: 0.65rem; }
@@ -56,14 +39,8 @@
 .planning-root .academic-scheduling__counts dt { width: auto; color: var(--planning-muted); font-size: var(--text-meta); line-height: 1.3; overflow-wrap: break-word; }
 .planning-root .academic-scheduling__course dd,
 .planning-root .academic-scheduling__counts dd { margin: 0; color: var(--planning-text); font-size: var(--planning-text-base); font-weight: 650; font-variant-numeric: tabular-nums; }
-.academic-scheduling__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
-.academic-scheduling__actions > span { color: var(--planning-muted); font-size: var(--text-meta); }
-.academic-scheduling__state { margin: 1rem 0 0; color: var(--planning-muted); font-size: var(--text-data); }
 .academic-scheduling__error { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 1rem 0 0; padding: 0.8rem; border: 1px solid var(--planning-error); border-radius: var(--planning-radius-control); background: var(--planning-error-surface); color: var(--planning-error); font-size: var(--text-data); }
-.academic-scheduling__result-heading > span { color: var(--planning-primary); font-size: var(--text-data); font-weight: 650; }
-.academic-scheduling__status-code { color: var(--planning-muted); font-weight: 500; }
 .academic-scheduling__stats { margin: 0.25rem 0 0; color: var(--planning-muted); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
-.academic-scheduling__result h4 { margin: 1rem 0 0.5rem; color: var(--planning-text); font-size: var(--text-data); }
 .academic-scheduling__diagnostics { margin-top: 0.25rem; padding: 0.85rem 1rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-canvas); }
 .academic-scheduling__diagnostics ul { display: grid; gap: 0.4rem; max-height: 15rem; overflow-y: auto; margin: 0.5rem 0 0; padding-left: 1.25rem; color: var(--planning-text); font-size: var(--text-meta); line-height: 1.45; }
 .academic-scheduling__diagnostics ul li { margin: 0; padding: 0; }
@@ -78,10 +55,6 @@
 .academic-scheduling__sections-table:not(.planning-sections__table) th:nth-child(4) { width: 10%; }
 .academic-scheduling__sections-table:not(.planning-sections__table) th:nth-child(5) { width: 22%; }
 .academic-scheduling__sections-table:not(.planning-sections__table) th:nth-child(6) { width: 21%; }
-.academic-scheduling__resource-note { margin-bottom: 0.75rem; }
-.academic-scheduling__section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; }
-.academic-scheduling__manual-badge { color: var(--planning-muted); font-size: var(--text-meta); }
-.academic-scheduling__no-schedule { color: var(--planning-muted); font-size: var(--text-meta); }
 .academic-scheduling__manual-review { margin: 0.8rem 0 0; padding: 0.8rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-panel); background: var(--planning-canvas); }
 .academic-scheduling__manual-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.7rem; }
 .academic-scheduling__manual-heading h4 { margin: 0; color: var(--planning-text); font-size: var(--text-data); }
@@ -98,64 +71,15 @@
 .academic-scheduling__manual-components { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.6rem; }
 .academic-scheduling__manual-actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 0.5rem; }
 .academic-scheduling__cycle-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; color: var(--planning-muted); font-size: var(--text-meta); font-weight: 600; }
-.academic-scheduling__cycle-filter select,
-.academic-scheduling__editor-actions select,
-.academic-scheduling__resource-fields input,
-.academic-scheduling__resource-fields select,
-.academic-scheduling__availability-row input,
-.academic-scheduling__availability-row select { min-height: 2.25rem; box-sizing: border-box; padding: 0.4rem 0.55rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-surface); color: var(--planning-text); font: inherit; }
-.academic-scheduling__step-heading h3,
+.academic-scheduling__cycle-filter select { min-height: 2.25rem; box-sizing: border-box; padding: 0.4rem 0.55rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-surface); color: var(--planning-text); font: inherit; }
 .academic-scheduling__generate h3 { margin: 0; color: var(--planning-text); font-size: var(--text-section); }
-.academic-scheduling__step-heading p,
-.academic-scheduling__generate > p { margin: 0.35rem 0 0; color: var(--planning-muted); font-size: var(--text-data); }
 .academic-scheduling__resource-editor { display: grid; gap: 0.8rem; margin-top: 1rem; }
-.academic-scheduling__editor-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--planning-border); }
-.academic-scheduling__editor-heading h4 { margin: 0; color: var(--planning-text); font-size: var(--text-data); }
-.academic-scheduling__editor-heading p { margin: 0.25rem 0 0; color: var(--planning-muted); font-size: var(--text-meta); }
-.academic-scheduling__editor-heading--rooms { margin-top: 0.5rem; }
-.academic-scheduling__editor-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-.academic-scheduling__resource-roster { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.academic-scheduling__roster-item { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.6rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-surface); color: var(--planning-text); font: inherit; font-size: var(--text-meta); cursor: pointer; }
-.academic-scheduling__roster-item[aria-pressed='true'] { border-color: var(--planning-primary); background: var(--planning-selected); color: var(--planning-primary); }
-.academic-scheduling__roster-item span { color: var(--planning-muted); }
 .academic-scheduling__resource-card { display: grid; gap: 0.7rem; padding: 0.85rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-panel); background: var(--planning-canvas); }
-.academic-scheduling__resource-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--planning-text); font-size: var(--text-meta); }
-.academic-scheduling__text-button { width: fit-content; padding: 0.25rem 0.4rem; border: 0; background: transparent; color: var(--planning-primary); font: inherit; font-size: var(--text-meta); font-weight: 650; text-decoration: underline; cursor: pointer; }
-.academic-scheduling__text-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.academic-scheduling__resource-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 0.6rem; }
-.academic-scheduling__resource-fields label,
-.academic-scheduling__availability-row label { display: grid; gap: 0.3rem; color: var(--planning-muted); font-size: var(--text-meta); font-weight: 600; }
-.academic-scheduling__resource-fields input { width: 100%; }
 .academic-scheduling__inline-error { color: var(--planning-error); font-size: var(--text-meta); font-weight: 500; }
-.academic-scheduling__course-eligibility,
-.academic-scheduling__availability { min-width: 0; margin: 0; padding: 0.65rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); }
-.academic-scheduling__course-eligibility legend,
-.academic-scheduling__availability legend { padding: 0 0.25rem; color: var(--planning-text); font-size: var(--text-meta); font-weight: 650; }
-.academic-scheduling__course-eligibility { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; }
-.academic-scheduling__course-eligibility > input[type='search'] { flex-basis: 100%; width: 100%; min-height: 2.25rem; box-sizing: border-box; padding: 0.4rem 0.55rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-surface); color: var(--planning-text); font: inherit; }
 .academic-scheduling__course-options { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; max-height: 7rem; overflow: auto; }
 .academic-scheduling__course-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; flex-basis: 100%; }
-.academic-scheduling__chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.45rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-selected); color: var(--planning-primary); font-size: var(--text-meta); }
-.academic-scheduling__chip button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.academic-scheduling__course-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0.6rem; margin: 0; padding: 0.65rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); }
-.academic-scheduling__course-limits legend { padding: 0 0.25rem; color: var(--planning-text); font-size: var(--text-meta); font-weight: 650; }
-.academic-scheduling__course-limits label { display: grid; gap: 0.3rem; color: var(--planning-muted); font-size: var(--text-meta); font-weight: 600; }
-.academic-scheduling__course-limits input { min-height: 2.25rem; box-sizing: border-box; padding: 0.4rem 0.55rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-surface); color: var(--planning-text); font: inherit; }
-.academic-scheduling__course-eligibility label { display: flex; align-items: center; gap: 0.35rem; color: var(--planning-text); font-size: var(--text-meta); }
-.academic-scheduling__course-eligibility input { margin: 0; accent-color: var(--planning-primary); }
-.academic-scheduling__course-eligibility > span { color: var(--planning-muted); font-size: var(--text-meta); }
-.academic-scheduling__availability { display: grid; gap: 0.55rem; }
-.academic-scheduling__availability-row { display: flex; flex-wrap: wrap; align-items: end; gap: 0.55rem; }
-.academic-scheduling__availability-row label { min-width: 105px; }
-.academic-scheduling__availability-row input,
-.academic-scheduling__availability-row select { width: 100%; }
 .academic-scheduling__general-windows { min-width: 0; margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--planning-border); color: var(--planning-muted); font-size: var(--planning-text-sm); }
-.academic-scheduling__reference-rooms { padding: 0.75rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-canvas); color: var(--planning-muted); font-size: var(--text-meta); }
-.academic-scheduling__reference-rooms summary { color: var(--planning-primary); font-weight: 650; cursor: pointer; }
-.academic-scheduling__reference-rooms p { margin: 0.5rem 0; }
-.academic-scheduling__reference-rooms ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 0.25rem 1rem; max-height: 14rem; margin: 0.5rem 0 0; padding-left: 1rem; overflow: auto; }
 .academic-scheduling__general-windows ul { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0.25rem 0 0; padding-left: 1rem; }
-.academic-scheduling__generate { margin-top: 1rem; }
 .academic-demand { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.7rem; min-width: 0; width: 100%; box-sizing: border-box; padding: 0.8rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-panel); background: var(--planning-canvas); }
 .academic-demand__heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.65rem; }
 .academic-demand__heading h4 { margin: 0; color: var(--planning-text); font-size: var(--text-data); }
@@ -185,33 +109,18 @@
 .academic-demand__course dd { margin: 0; color: var(--planning-text); font-size: var(--text-data); font-weight: 650; }
 .academic-demand__course details { margin-top: 0.4rem; color: var(--planning-muted); font-size: var(--text-meta); }
 .academic-demand__course details summary { color: var(--planning-primary); cursor: pointer; }
-.planning-root .screen-academic-scheduling .weekly-schedule__event small {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.academic-scheduling__policy { min-width: 0; padding: 0; border: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; max-width: 34rem; margin-top: 0.8rem; color: var(--planning-text); font-size: var(--text-meta); font-weight: 650; }
+.planning-root .screen-academic-scheduling .weekly-schedule__event small { white-space: normal; overflow-wrap: anywhere; }
 .academic-scheduling__preference-report { margin-top: 0.8rem; padding: 0.75rem; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-control); background: var(--planning-canvas); }
 .academic-scheduling__preference-report h4 { margin: 0 0 0.35rem; color: var(--planning-text); font-size: var(--text-data); }
 .academic-scheduling__preference-report p { margin: 0; color: var(--planning-muted); font-size: var(--text-meta); }
 @media (max-width: 640px) {
-  .academic-scheduling__notice,
   .academic-scheduling__panel,
-  .academic-scheduling__result,
   .academic-scheduling__section { padding: 0.85rem; }
-  .academic-scheduling__editor-actions { width: 100%; }
 }
-
 .academic-scheduling__draft-field { display: flex; flex: 0 1 16rem; min-width: 0; }
-.planning-root .academic-scheduling__draft-field [data-slot='input'] {
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 4px;
-  font-weight: 700;
-}
+.planning-root .academic-scheduling__draft-field [data-slot='input'] { border-color: transparent; background: transparent; padding-inline: 4px; font-weight: 700; }
 .planning-root .academic-scheduling__draft-field [data-slot='input']:hover,
-.planning-root .academic-scheduling__draft-field [data-slot='input']:focus {
-  border-color: var(--planning-border);
-}
+.planning-root .academic-scheduling__draft-field [data-slot='input']:focus { border-color: var(--planning-border); }
 .academic-scheduling__saved-list { min-width: 0; margin: 0; padding: 0; list-style: none; }
 .academic-scheduling__saved-row strong { color: var(--planning-text); font-weight: 600; }
 .academic-scheduling__advanced { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--planning-border); }
@@ -224,11 +133,9 @@
 .academic-scheduling__exception [data-slot='checkbox'] { margin-top: 2px; }
 .academic-scheduling__exception label { min-width: 0; font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; }
 .academic-scheduling__generate { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding: 20px 24px; border: 1px solid var(--planning-border); border-radius: var(--planning-radius-panel); background: var(--planning-surface); }
-.academic-scheduling__generate > p { margin: 0; line-height: 1.5; }
+.academic-scheduling__generate > p { margin: 0; line-height: 1.5; color: var(--planning-muted); font-size: var(--text-data); }
 .academic-scheduling__generate .academic-scheduling__resource-note { margin: 0; line-height: 1.45; }
-.academic-scheduling__generate .academic-scheduling__actions { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--planning-border); }
-.planning-stage-panel, .academic-scheduling__draft-heading { min-width: 0; overflow-wrap: anywhere; }
-
+.planning-stage-panel { min-width: 0; overflow-wrap: anywhere; }
 .planning-resources-view { min-width: 0; max-width: 100%; }
 .planning-preparation-summary .academic-scheduling__advanced { margin: 0; padding: 0; border: 0; }
 .planning-preparation-summary .academic-scheduling__advanced-toggle { padding: 4px 0; border: 0; background: transparent; }
@@ -240,10 +147,4 @@
 .planning-resources-view .academic-scheduling__general-windows { margin-top: 16px; padding-top: 8px; font-size: var(--planning-text-xs); }
 .planning-resources-view .planning-resources-disclosure { padding: 4px 0; background: transparent; }
 .planning-resources-view .academic-scheduling__general-windows ul { gap: 4px 16px; margin: 4px 0 0; padding-left: 16px; }
-
-.planning-stage-panel--revision > .academic-scheduling__draft-note {
-  margin: 8px 0;
-  color: var(--planning-muted);
-  font-size: var(--planning-text-xs);
-  line-height: 16px;
-}
+.planning-stage-panel--revision > .academic-scheduling__draft-note { margin: 8px 0; color: var(--planning-muted); font-size: var(--planning-text-xs); line-height: 16px; }

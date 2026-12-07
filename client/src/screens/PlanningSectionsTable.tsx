@@ -134,7 +134,7 @@ export function PlanningSectionsTable({
   return (
     <div className="planning-sections">
       <div className="planning-sections__table-wrapper">
-        <Table stickyHeader containerClassName="planning-sections__table-scroll" className="academic-scheduling__sections-table planning-sections__table">
+        <Table role="grid" stickyHeader containerClassName="planning-sections__table-scroll" className="academic-scheduling__sections-table planning-sections__table">
           <TableHeader>
             <TableRow>
               <TableHead scope="col">Sección</TableHead>
@@ -212,9 +212,9 @@ export function PlanningSectionsTable({
                       <TableRow
                         key={section.sectionId}
                         data-section-id={section.sectionId}
-                        className={`planning-sections__row ${isPending ? 'planning-sections__row--pending' : ''} ${isSelected ? 'planning-sections__row--selected' : ''}`}
-                        onClick={() => onSelectSection(section.sectionId)}
                         aria-selected={isSelected}
+                        className={`planning-sections__row cursor-pointer ${isPending ? 'planning-sections__row--pending' : ''} ${isSelected ? 'planning-sections__row--selected' : ''}`}
+                        onClick={() => onSelectSection(section.sectionId)}
                         data-state={isSelected ? 'selected' : undefined}
                       >
                         <TableCell className="planning-sections__cell-section">

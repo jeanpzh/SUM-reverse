@@ -30,12 +30,35 @@ export function PlanningPreparationSummary({
   invalidOfferNote,
   children,
 }: PlanningPreparationSummaryProps): ReactNode {
-  const rows = [
-    { text: `${selectedCourses} cursos seleccionados`, ready: selectedCourses > 0, action: 'Revisar cursos', view: 'cursos' },
-    { text: invalidCourses > 0 ? `${invalidCourses} cursos con datos por corregir` : 'Demanda y capacidad completas', ready: invalidCourses === 0, action: invalidCourses > 0 ? 'Corregir' : null, view: 'cursos' },
+  const rows: Array<{
+    text: string
+    ready: boolean
+    action?: string | null
+    view?: 'cursos' | 'recursos'
+    inlineSelectAll?: boolean
+  }> = [
+    {
+      text: `${selectedCourses} cursos seleccionados`,
+      ready: selectedCourses > 0,
+      action: 'Revisar cursos',
+      view: 'cursos',
+      inlineSelectAll: selectedCourses === 0 && catalogCourseCount > 0,
+    },
+    {
+      text: selectedCourses === 0
+        ? 'Sin cursos para validar'
+        : invalidCourses > 0
+          ? `${invalidCourses} cursos con datos por corregir`
+          : 'Demanda y capacidad completas',
+      ready: selectedCourses > 0 && invalidCourses === 0,
+      action: selectedCourses > 0 && invalidCourses > 0 ? 'Corregir' : null,
+      view: 'cursos',
+    },
     { text: `${teachers} docentes · ${rooms} ambientes`, ready: teachers > 0 && rooms > 0, action: 'Revisar recursos', view: 'recursos' },
-    { text: offerReady ? 'Oferta lista para generar' : 'Oferta incompleta', ready: offerReady },
-  ] as const
+    ...(selectedCourses > 0
+      ? [{ text: offerReady ? 'Oferta lista para generar' : 'Completa los datos pendientes para generar', ready: offerReady }]
+      : []),
+  ]
 
   return (
     <section className="planning-preparation-summary" aria-label="Resumen de preparación">
@@ -45,18 +68,18 @@ export function PlanningPreparationSummary({
           <li key={row.text} className="planning-preparation-summary__row" data-ready={row.ready}>
             {row.ready ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
             <span>{row.text}</span>
-            {'action' in row && row.action && <Button asChild variant="link" size="sm">
+            {row.inlineSelectAll && (
+              <Button type="button" variant="outline" size="sm" disabled={selectionDisabled} onClick={onSelectAllCourses}>
+                Seleccionar los {catalogCourseCount} cursos del catálogo
+              </Button>
+            )}
+            {row.action && row.view && <Button asChild variant="link" size="sm">
               <Link to="/local/programacion-academica" search={{ etapa: 'preparacion', vista: row.view }}>{row.action}</Link>
             </Button>}
           </li>
         ))}
       </ul>
       {invalidOfferNote && <p className="planning-preparation-summary__note">{invalidOfferNote}</p>}
-      {selectedCourses === 0 && catalogCourseCount > 0 && (
-        <Button type="button" variant="link" disabled={selectionDisabled} onClick={onSelectAllCourses}>
-          Seleccionar los {catalogCourseCount} cursos del catálogo
-        </Button>
-      )}
       <p className="planning-preparation-summary__note">Los cambios quedan en memoria hasta generar o guardar.</p>
       {children}
     </section>

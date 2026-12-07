@@ -14,7 +14,10 @@
     "test:data": "tsc -p tsconfig.data-tests.json && node --experimental-strip-types --test --test-isolation=none src/data/*.test.ts",
     "check:planning-contrast": "node scripts/check-planning-contrast.mjs",
     "verify:planning-redesign": "node scripts/verify-planning-redesign-stack.mjs",
-    "verify:planning-assistant": "node scripts/verify-planning-redesign-stack.mjs verify-planning-assistant.mjs"
+    "verify:planning-assistant": "node scripts/verify-planning-redesign-stack.mjs verify-planning-assistant.mjs",
+    "verify:planning-chat": "node scripts/verify-planning-redesign-stack.mjs verify-planning-chat.mjs",
+    "verify:planning-normative": "node scripts/verify-planning-redesign-stack.mjs verify-planning-normative.mjs",
+    "verify:planning-shimmer": "node scripts/verify-planning-redesign-stack.mjs verify-planning-shimmer.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -38,6 +41,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "^1.70.0",
+    "radix-ui": "^1.8.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-markdown": "^10.1.0",
@@ -62,6 +66,7 @@
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
+    "fast-check": "^4.11.0",
     "globals": "^17.12.0",
     "playwright": "^1.63.0",
     "tailwindcss": "^4.3.3",

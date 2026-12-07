@@ -228,9 +228,11 @@ only; changing a bucket does not change the bundle served by this process.
 The second step runs only after retrieval and only for `supported` evidence.
 One structured-output Runnable call has an 8-second default budget, clamped by
 `SUM_LLM_TIMEOUT_MS` to 100–30000ms, with no automatic model retry loop.
-It accepts answer text plus canonical citation IDs, rejects unknown/mismatched
-references, links, URI schemes, HTML and extra output fields, and preserves
-gaps/status/citations. A fixed authorization disclaimer remains in the answer.
+The model rewrites the extractive answer and must preserve its inline
+`[id]` references to retrieved citations. Generation rejects missing or
+unknown references, links, URI schemes, HTML and extra output fields. The
+response preserves the retrieved citations, gaps and status.
+A fixed authorization disclaimer precedes an accepted generated answer.
 Conflicts and uncertain evidence abstain before provider construction.
 `SUM_RAG_GENERATION_MODE=extractive` disables generation explicitly.
 The optional strictly validated `generation` response field reports actual

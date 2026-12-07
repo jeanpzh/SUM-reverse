@@ -25,8 +25,8 @@ export function PlanningFetchLoading({ label, layout = 'answer' }: PlanningFetch
       <div aria-hidden="true" inert>
         <Shimmer
           loading
-          backgroundColor="var(--planning-selected, rgba(255, 255, 255, 0.05))"
-          shimmerColor="var(--planning-border, rgba(255, 255, 255, 0.15))"
+          backgroundColor="var(--planning-selected, var(--color-sum-surface-muted, #eef3f8))"
+          shimmerColor="var(--planning-border, var(--color-sum-border, #dce4ee))"
           duration={1.8}
           fallbackBorderRadius={6}
         >
@@ -72,19 +72,15 @@ export function PlanningFetchLoading({ label, layout = 'answer' }: PlanningFetch
                       <TableHeader>
                         <TableRow>
                           <TableHead scope="col" className="academic-preparation__th-select">Selección</TableHead>
-                          <TableHead scope="col">Ciclo</TableHead>
                           <TableHead scope="col">Asignatura</TableHead>
                           <TableHead scope="col">Demanda final</TableHead>
-                          <TableHead scope="col">Demanda base</TableHead>
-                          <TableHead scope="col">Sec. sugeridas</TableHead>
                           <TableHead scope="col">Capacidad obj.</TableHead>
                           <TableHead scope="col">Sec. prev.</TableHead>
-                          <TableHead scope="col">Inspector</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         <TableRow className="academic-preparation__group-row">
-                          <TableHead colSpan={9} scope="colgroup">
+                          <TableHead colSpan={5} scope="colgroup">
                             <span className="planning-fetch-loading__bar" style={{ width: 180, height: 18 }} />
                           </TableHead>
                         </TableRow>
@@ -94,9 +90,6 @@ export function PlanningFetchLoading({ label, layout = 'answer' }: PlanningFetch
                               <span className="planning-fetch-loading__bar" style={{ width: 18, height: 18, borderRadius: 4 }} />
                             </TableCell>
                             <TableCell>
-                              <span className="planning-fetch-loading__bar" style={{ width: 28, height: 16 }} />
-                            </TableCell>
-                            <TableCell>
                               <span className="planning-fetch-loading__bar" style={{ width: '85%', height: 16, marginBottom: 4 }} />
                               <span className="planning-fetch-loading__bar" style={{ width: '45%', height: 12 }} />
                             </TableCell>
@@ -104,19 +97,10 @@ export function PlanningFetchLoading({ label, layout = 'answer' }: PlanningFetch
                               <span className="planning-fetch-loading__bar" style={{ width: 48, height: 28 }} />
                             </TableCell>
                             <TableCell>
-                              <span className="planning-fetch-loading__bar" style={{ width: 36, height: 16 }} />
-                            </TableCell>
-                            <TableCell>
-                              <span className="planning-fetch-loading__bar" style={{ width: 36, height: 16 }} />
-                            </TableCell>
-                            <TableCell>
                               <span className="planning-fetch-loading__bar" style={{ width: 48, height: 28 }} />
                             </TableCell>
                             <TableCell>
                               <span className="planning-fetch-loading__bar" style={{ width: 36, height: 16 }} />
-                            </TableCell>
-                            <TableCell>
-                              <span className="planning-fetch-loading__bar" style={{ width: 72, height: 28 }} />
                             </TableCell>
                           </TableRow>
                         ))}

@@ -20,7 +20,7 @@ class Model:
 
 
 def test_structured_generation_keeps_canonical_citations_and_status():
-    model = Model({'answer': 'Diez horas [synthetic]', 'citationIds': ['synthetic']})
+    model = Model({'answer': 'Diez horas [synthetic]'})
     result = NormativeRetriever([synthetic_chunk()], env={}, model_factory=lambda _: (model, 'synthetic model')).query(request())
     assert result.generation.mode == 'llm-assisted'
     assert result.citations[0].excerpt == 'carga lectiva máximo diez horas'
@@ -29,11 +29,12 @@ def test_structured_generation_keeps_canonical_citations_and_status():
 
 
 @pytest.mark.parametrize('output', [
-    {'answer': 'Inventado [unknown]', 'citationIds': ['unknown']},
-    {'answer': 'Vea https://example.com [synthetic]', 'citationIds': ['synthetic']},
-    {'answer': '<b>Texto</b> [synthetic]', 'citationIds': ['synthetic']},
+    {'answer': 'Inventado [unknown]'},
+    {'answer': 'Vea https://example.com [synthetic]'},
+    {'answer': '<b>Texto</b> [synthetic]'},
+    {'answer': 'Sin referencias'},
     {'answer': 'Sin referencias', 'citationIds': ['synthetic']},
-    {'answer': 'Texto [synthetic]', 'citationIds': ['synthetic'], 'url': 'invented'},
+    {'answer': 'Texto [synthetic]', 'url': 'invented'},
 ])
 def test_invalid_model_output_is_honest_extractive_fallback(output):
     result = NormativeRetriever([synthetic_chunk()], env={}, model_factory=lambda _: (Model(output), 'synthetic')).query(request())

@@ -9,6 +9,12 @@ import {
 } from './ui/DropdownMenu'
 import { useTheme } from './theme-provider'
 
+const THEME_LABELS = {
+  light: 'claro',
+  dark: 'oscuro',
+  system: 'sistema',
+} as const
+
 export function ModeToggle({ className }: { className?: string }) {
   const { setTheme, theme } = useTheme()
 
@@ -19,11 +25,16 @@ export function ModeToggle({ className }: { className?: string }) {
           variant="outline"
           size="icon"
           className={className}
-          aria-label={`Cambiar tema de interfaz (actual: ${theme})`}
+          aria-label={`Cambiar tema de interfaz (actual: ${THEME_LABELS[theme]})`}
         >
-          <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90 text-[var(--planning-text)]" />
-          <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0 text-[var(--planning-text)]" />
-          <span className="sr-only">Toggle theme</span>
+          <Sun
+            aria-hidden="true"
+            className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-transform dark:scale-0 dark:-rotate-90 text-[var(--planning-text)]"
+          />
+          <Moon
+            aria-hidden="true"
+            className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-transform dark:scale-100 dark:rotate-0 text-[var(--planning-text)]"
+          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top">

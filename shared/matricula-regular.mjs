@@ -1,4 +1,12 @@
 /** Local, synthetic own-API wire contract for regular enrollment (MR-CONTRACT-2). */
+import {
+  UUID4_PATTERN,
+  canonicalInstant as instant,
+  exactShape as exact,
+  fail,
+  plainObject as record,
+  validCalendarDate as date,
+} from './validate.mjs'
 
 export const matriculaRegularCauseCodes = Object.freeze([
   'PRE_ENROLLMENT_NOT_ENABLED', 'OUTSIDE_WINDOW', 'CREDIT_LOAD_INVALID',
@@ -29,37 +37,8 @@ const selectionStates = new Set(['known', 'unknown'])
 const windowOrigins = new Set(matriculaRegularWindowOrigins)
 const idPattern = /^SYN-[A-Z0-9-]{1,48}$/
 const profileRevisionPattern = /^MR-[A-Z0-9-]{1,48}$/
-const uuid4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
-const dayPattern = /^\d{4}-\d{2}-\d{2}$/
 const periodPattern = /^\d{4}-I{1,2}$/
 const localTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-
-function fail(path, expected) {
-  throw new TypeError(`${path}: se esperaba ${expected}`)
-}
-
-function record(value, path) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) fail(path, 'objeto')
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype !== Object.prototype && prototype !== null) fail(path, 'objeto plano')
-  return value
-}
-
-function exact(value, shape, path, optionalShape = {}) {
-  const item = record(value, path)
-  for (const key of Object.keys(shape)) {
-    if (!Object.hasOwn(item, key)) fail(`${path}.${key}`, 'campo presente')
-    shape[key](item[key], `${path}.${key}`)
-  }
-  for (const key of Object.keys(optionalShape)) {
-    if (Object.hasOwn(item, key)) optionalShape[key](item[key], `${path}.${key}`)
-  }
-  for (const key of Object.keys(item)) {
-    if (!Object.hasOwn(shape, key) && !Object.hasOwn(optionalShape, key)) fail(`${path}.${key}`, 'clave permitida')
-  }
-  return item
-}
 
 function string(value, path) {
   if (typeof value !== 'string') fail(path, 'string')
@@ -91,23 +70,11 @@ function id(value, path) {
 }
 
 function uuid(value, path) {
-  if (typeof value !== 'string' || !uuid4Pattern.test(value)) fail(path, 'UUID v4 canónico minúsculo')
+  if (typeof value !== 'string' || !UUID4_PATTERN.test(value)) fail(path, 'UUID v4 canónico minúsculo')
 }
 
 function profileRevision(value, path) {
   if (typeof value !== 'string' || !profileRevisionPattern.test(value)) fail(path, 'revisión MR válida')
-}
-
-function date(value, path) {
-  if (typeof value !== 'string' || !dayPattern.test(value)) fail(path, 'fecha YYYY-MM-DD')
-  const parsed = new Date(`${value}T00:00:00.000Z`)
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail(path, 'fecha real YYYY-MM-DD')
-}
-
-function instant(value, path) {
-  if (typeof value !== 'string' || !isoPattern.test(value)) fail(path, 'ISO UTC YYYY-MM-DDTHH:mm:ss.sssZ')
-  const parsed = new Date(value)
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString() !== value) fail(path, 'instante UTC real')
 }
 
 function array(value, path, validate, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {

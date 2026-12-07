@@ -8,11 +8,7 @@ import { SavedDraftStore, SavedDraftStoreError } from './saved-draft-store.js'
 import type { PersistedDraft } from './saved-draft-store.js'
 import { hasCompleteNonemptyProposal, isReviewReady, makeReviewTeacher, reviewEvent, reviewMatchesSnapshot, teacherFingerprints } from './teacher-review.js'
 import { approvalFingerprint, createScheduleSnapshot } from './academic-release.js'
-
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
-  : value && typeof value === 'object' ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`
-    : JSON.stringify(value) ?? 'undefined'
+import { UUID4_PATTERN as uuidPattern, canonicalJson as canonical } from '../../../shared/validate.mjs'
 
 @Injectable()
 export class SavedDraftService {

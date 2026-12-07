@@ -5,6 +5,8 @@ from fastapi import FastAPI, HTTPException
 import uvicorn
 
 from advisor import analyze_proposal_with_advisor
+from assistant.contracts import AssistantTurnResponseV2
+from assistant_agent import AssistantTurnRequest, run_assistant_turn
 from normative import NormativeRequest, NormativeResponse, default_retriever
 from models import (
     AcademicAdvisorResponse,
@@ -45,6 +47,20 @@ async def advisor_endpoint(
 ) -> AcademicAdvisorResponse:
     try:
         return await analyze_proposal_with_advisor(request)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.post(
+    "/v1/assistant/turn",
+    response_model=AssistantTurnResponseV2,
+    response_model_exclude_none=False,
+)
+async def assistant_turn_endpoint(
+    request: AssistantTurnRequest,
+) -> AssistantTurnResponseV2:
+    try:
+        return await run_assistant_turn(request)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 

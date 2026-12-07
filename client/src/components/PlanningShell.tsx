@@ -101,6 +101,7 @@ function PlanningSidebar({ stage, vista }: { stage: PlanningStage; vista: Planni
         </div>
       </SidebarHeader>
       <SidebarContent>
+        <nav aria-label="Navegación de planificación">
         {NAV_GROUPS.map((group) => (
           <SidebarGroup key={group.stage} className={group.label ? undefined : 'py-0'}>
             {group.label && <SidebarGroupLabel>
@@ -131,6 +132,7 @@ function PlanningSidebar({ stage, vista }: { stage: PlanningStage; vista: Planni
             </SidebarMenu>
           </SidebarGroup>
         ))}
+        </nav>
       </SidebarContent>
       <SidebarFooter>
         <p className="planning-sidebar__provenance group-data-[collapsible=icon]:hidden"

@@ -6,7 +6,12 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores([
+    'dist',
+    'src/components/ui/chatcn/**',
+    'src/lib/chatcn-*',
+    'src/hooks/use-chatcn-*',
+  ]),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

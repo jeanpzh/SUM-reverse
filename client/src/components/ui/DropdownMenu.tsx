@@ -5,31 +5,24 @@ import { usePlanningPortalContainer } from './planningPortal'
 
 const DropdownMenu = DropdownMenuPrimitive.Root
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
-const DropdownMenuGroup = DropdownMenuPrimitive.Group
-const DropdownMenuSub = DropdownMenuPrimitive.Sub
-const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup
-
-function DropdownMenuPortal(props: ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
-  const container = usePlanningPortalContainer()
-  return <DropdownMenuPrimitive.Portal container={container} {...props} />
-}
 
 function DropdownMenuContent({
   className,
   sideOffset = 4,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const container = usePlanningPortalContainer()
   return (
-    <DropdownMenuPortal>
+    <DropdownMenuPrimitive.Portal container={container}>
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-[var(--planning-radius-control)] border border-[var(--planning-border)] bg-[var(--planning-surface)] p-1 text-[var(--planning-text)] shadow-lg animate-in fade-in-80',
+          'z-50 min-w-[8rem] overflow-hidden rounded-[var(--planning-radius-control)] border border-[var(--planning-border)] bg-[var(--planning-surface)] p-1 text-[var(--planning-text)] shadow-lg',
           className
         )}
         {...props}
       />
-    </DropdownMenuPortal>
+    </DropdownMenuPrimitive.Portal>
   )
 }
 
@@ -37,9 +30,7 @@ function DropdownMenuItem({
   className,
   inset,
   ...props
-}: ComponentProps<typeof DropdownMenuPrimitive.Item> & {
-  inset?: boolean
-}) {
+}: ComponentProps<typeof DropdownMenuPrimitive.Item> & { inset?: boolean }) {
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
@@ -52,42 +43,4 @@ function DropdownMenuItem({
   )
 }
 
-function DropdownMenuLabel({
-  className,
-  inset,
-  ...props
-}: ComponentProps<typeof DropdownMenuPrimitive.Label> & {
-  inset?: boolean
-}) {
-  return (
-    <DropdownMenuPrimitive.Label
-      className={cn('px-2 py-1.5 text-xs font-semibold text-[var(--planning-text)]', inset && 'pl-8', className)}
-      {...props}
-    />
-  )
-}
-
-function DropdownMenuSeparator({
-  className,
-  ...props
-}: ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
-  return (
-    <DropdownMenuPrimitive.Separator
-      className={cn('-mx-1 my-1 h-px bg-[var(--planning-border)]', className)}
-      {...props}
-    />
-  )
-}
-
-export {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuGroup,
-  DropdownMenuPortal,
-  DropdownMenuSub,
-  DropdownMenuRadioGroup,
-}
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem }

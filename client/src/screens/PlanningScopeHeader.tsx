@@ -71,18 +71,18 @@ export function PlanningScopeHeader({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  id="planning-toggle-chat" aria-expanded={isChatOpen}
+                  id="planning-toggle-chat" aria-expanded={isChatOpen} aria-controls="planning-assistant-window"
                   type="button"
                   variant={isChatOpen ? 'secondary' : 'ghost'}
                   size="icon"
                   onClick={onToggleChat}
                   className="text-muted-foreground hover:text-foreground"
-                  aria-label={isChatOpen ? 'Cerrar asistente normativo' : 'Abrir asistente normativo'}
+                  aria-label={isChatOpen ? 'Ocultar asistente' : 'Abrir asistente'}
                 >
                   <MessageSquare className="size-4" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>{isChatOpen ? 'Cerrar asistente normativo' : 'Abrir asistente normativo'}</TooltipContent>
+              <TooltipContent>{isChatOpen ? 'Ocultar asistente (Ctrl+J)' : 'Abrir asistente (Ctrl+J)'}</TooltipContent>
             </Tooltip>
           )}
           <Tooltip>

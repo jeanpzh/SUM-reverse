@@ -24,6 +24,7 @@
   text-align: left;
 }
 
+.screen-matricula-informacion .page-title h1,
 .screen-matricula-informacion .page-title h2 {
   margin: 0;
   color: var(--enrollment-info-heading);
@@ -282,7 +283,8 @@
 }
 
 @media (max-width: 640px) {
-  .screen-matricula-informacion .page-title h2 {
+  .screen-matricula-informacion .page-title h1,
+.screen-matricula-informacion .page-title h2 {
     font-size: 22px;
   }
 

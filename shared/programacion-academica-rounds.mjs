@@ -3,6 +3,18 @@
 // Every FISI value below is a pending faculty decision or a local design decision, never an official rule.
 import { isPlanningPeriod } from './academic-planning-policy.mjs'
 import { validateAcademicReviewDecision } from './programacion-academica-api.mjs'
+import {
+  canonicalJson as canonical,
+  deepFreeze,
+  denseList as list,
+  exactObject as object,
+  parseableMoment as moment,
+  safeInteger as integer,
+  sha256Hex as fingerprint,
+  trimmedText as text,
+  uniqueTexts,
+  validateDayInterval as interval,
+} from './validate.mjs'
 
 export const ROUNDS_REVISION = 'PA-ROUNDS-1'
 export const ROUND_PROFILE_REVISION = 'PA-ROUNDS-PROFILE-1'
@@ -21,11 +33,6 @@ const sourceClasses = ['normative', 'observed', 'testimony', 'inferred', null]
 const sourceStatuses = ['documented', 'reported', 'unverified', 'local-only']
 const regenerationStatuses = ['complete', 'impossible', 'search-limit', 'invalid-input']
 
-function deepFreeze(value) {
-  if (value && typeof value === 'object') Object.values(value).forEach(deepFreeze)
-  return Object.freeze(value)
-}
-
 // Synthetic registry. maxRounds and the deadline mode are pending with the faculty (PROP-13.5).
 const PROFILES = deepFreeze([{
   revision: ROUND_PROFILE_REVISION,
@@ -39,43 +46,6 @@ const PROFILES = deepFreeze([{
     { id: 'L-ROUNDS-1', origin: 'local-decision', class: null, reference: 'planning-rounds.md L-ROUNDS-1: el plazo es una fecha opcional ingresada por la escuela, sin temporizador ni efecto automático', date: '2026-11-07', status: 'local-only' },
   ],
 }])
-
-function object(value, keys, path, optional = []) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${path}: objeto requerido`)
-  if (keys.some((key) => !Object.hasOwn(value, key)) || Object.keys(value).some((key) => !keys.includes(key) && !optional.includes(key))) throw new TypeError(`${path}: campos inválidos`)
-  return value
-}
-function text(value, path, max = 200) {
-  if (typeof value !== 'string' || !value.length || value.length > max || value.trim() !== value) throw new TypeError(`${path}: texto inválido`)
-}
-function integer(value, path, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new TypeError(`${path}: entero inválido`)
-}
-function list(value, path, minimum, maximum) {
-  if (!Array.isArray(value) || value.length < minimum || value.length > maximum || value.some((item) => item === undefined)) throw new TypeError(`${path}: lista inválida`)
-  return value
-}
-function uniqueTexts(value, path, minimum, maximum) {
-  list(value, path, minimum, maximum).forEach((item) => text(item, path))
-  if (new Set(value).size !== value.length) throw new TypeError(`${path}: valores repetidos`)
-}
-function interval(value) {
-  object(value, ['day', 'startMinute', 'endMinute'], 'interval')
-  integer(value.day, 'day', 1, 7)
-  integer(value.startMinute, 'startMinute', 0, 1439)
-  integer(value.endMinute, 'endMinute', value.startMinute + 1, 1440)
-}
-function moment(value, path) {
-  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new TypeError(`${path}: fecha inválida`)
-}
-function fingerprint(value, path) {
-  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new TypeError(`${path}: huella inválida`)
-}
-function canonical(value) {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
-  return JSON.stringify(value)
-}
 
 // ---------- §3 round profile ----------
 
@@ -300,7 +270,7 @@ export function applyRoundOperationToTeacher(teacher, operation) {
     const availability = subtractRoundIntervals(teacher.availability, operation.intervals)
     return availability.length > 32 ? null : { ...teacher, availability }
   }
-  if (operation.type === 'limit-teacher-load') return { ...teacher, maxWeeklyMinutes: operation.maxWeeklyMinutes }
+  if (operation.type === 'limit-teacher-load') return { ...teacher, maxWeeklyMinutes: Math.min(teacher.maxWeeklyMinutes, operation.maxWeeklyMinutes) }
   const limits = (teacher.sectionLimits ?? []).map((limit) => ({ ...limit }))
   const existing = limits.find((limit) => limit.courseId === operation.courseId)
   if (existing) existing.maxSections = Math.min(existing.maxSections, operation.maxSections)

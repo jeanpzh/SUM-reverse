@@ -1,0 +1,81 @@
+.reasoning {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.reasoning__trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--planning-muted, var(--muted-foreground));
+  font: inherit;
+  font-size: var(--planning-text-xs, 0.8125rem);
+  text-align: left;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.reasoning__trigger:hover:not(:disabled) { color: var(--planning-text, var(--foreground)); }
+.reasoning__trigger:disabled { cursor: default; }
+.reasoning__trigger:focus-visible {
+  outline: 2px solid var(--planning-focus-ring, var(--ring));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.reasoning__message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.reasoning__chevron { transition: transform 150ms ease; }
+
+.reasoning__shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--planning-muted, var(--muted-foreground)) 0%,
+    var(--planning-muted, var(--muted-foreground)) 35%,
+    var(--planning-text, var(--foreground)) 50%,
+    var(--planning-muted, var(--muted-foreground)) 65%,
+    var(--planning-muted, var(--muted-foreground)) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: reasoning-shimmer linear infinite;
+}
+@keyframes reasoning-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+.reasoning__content {
+  overflow: hidden;
+  color: var(--planning-muted, var(--muted-foreground));
+  font-size: var(--planning-text-xs, 0.8125rem);
+  outline: none;
+}
+.reasoning__content[data-state='open'] { animation: reasoning-open 180ms ease-out; }
+.reasoning__content[data-state='closed'] { animation: reasoning-close 150ms ease-in; }
+@keyframes reasoning-open {
+  from { height: 0; opacity: 0; transform: translateY(-4px); }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; transform: none; }
+}
+@keyframes reasoning-close {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reasoning__shimmer { animation: none; color: inherit; background: none; }
+  .reasoning__content[data-state] { animation: none; }
+  .reasoning__chevron, .reasoning__trigger { transition: none; }
+}

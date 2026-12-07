@@ -128,11 +128,15 @@
   font-size: 14px;
 }
 .menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   background: transparent;
   border: 0;
   color: #fff;
-  width: 18px;
+  min-width: 28px;
+  min-height: 28px;
   font-size: 23px;
   line-height: 21px;
 }
@@ -207,6 +211,7 @@
   margin-bottom: 20px;
   text-align: center;
 }
+.page-title h1,
 .page-title h2 {
   font-size: 32px;
   line-height: 38px;
@@ -859,6 +864,7 @@ dd {
     max-width: 235px;
     font-size: 10px;
   }
+  .page-title h1,
   .page-title h2 {
     font-size: 24px;
   }
@@ -1086,8 +1092,8 @@ dd {
 }
 .course-schedule-dialog__header h2 { color: inherit; font-size: 14px; font-weight: 500; }
 .course-schedule-dialog__close {
-  display: grid; place-items: center; width: 19px; height: 19px; padding: 0;
-  border: 0; border-radius: 50%; background: #e4edf5; color: #839bb1; font-size: 18px; line-height: 16px;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 50%; background: #e4edf5; color: #36506b; font-size: 18px; line-height: 16px;
 }
 .course-schedule-dialog__body { padding: 19px 14px; overflow-x: auto; }
 .course-schedule-dialog table { min-width: 420px; table-layout: fixed; font-family: Arial, sans-serif; font-size: 12px; }

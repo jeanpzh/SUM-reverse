@@ -4,6 +4,7 @@ import type { AllocationPolicy, DeliveryMode, GeneratorInput, RequiredSession } 
 import type { AcademicSchedule } from './schedule.types.js'
 import { GENERATOR_LIMITS, checkScheduleSizes } from './generator-limits.js'
 import { PLANNING_LIMITS, validatePlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
+import { validateCourseWindowConstraint } from '../../../shared/programacion-academica-api.mjs'
 
 export const compareIds = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0
 
@@ -71,10 +72,11 @@ export function prepareGeneratorInput(value: unknown): { input: GeneratorInput; 
   const requirements: RequiredSession[] = []
   courses.forEach((value, index) => {
     const path = `courses[${index}]`
-    const course = exactRecord(value, ['courseId', 'estimatedDemand', 'targetCapacity', 'weeklySessions'], path, ['deliveryMode', 'cycle', 'sectionCapacities'])
+    const course = exactRecord(value, ['courseId', 'estimatedDemand', 'targetCapacity', 'weeklySessions'], path, ['deliveryMode', 'cycle', 'sectionCapacities', 'windowConstraint'])
     const mode = deliveryMode(course.deliveryMode, `${path}.deliveryMode`)
     requireId(course.courseId, `${path}.courseId`)
     if (course.cycle !== undefined) requireInteger(course.cycle, 1, 10, `${path}.cycle`)
+    if (course.windowConstraint !== undefined) validateCourseWindowConstraint(course.windowConstraint, `${path}.windowConstraint`)
     let count: number
     try {
       count = calculateRequiredSections({ courseId: course.courseId, estimatedDemand: course.estimatedDemand, targetCapacity: course.targetCapacity }).requiredSections

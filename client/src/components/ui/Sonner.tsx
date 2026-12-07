@@ -9,7 +9,7 @@ function Toaster({ style, ...props }: ToasterProps) {
   return (
     <Sonner
       className="planning-toaster"
-      position="bottom-right"
+      position="top-right"
       closeButton
       containerAriaLabel="Notificaciones"
       toastOptions={{ closeButtonAriaLabel: 'Cerrar notificación' }}

@@ -37,99 +37,80 @@ export type UnifiedRoomResource = {
   availability: AcademicInterval[] | null
 }
 
-export type BulkItemAction =
-  | 'incorporate'
-  | 'no-effect-already-included'
-  | 'excluded-limit'
-  | 'remove'
-  | 'no-effect-not-included'
+export type BulkItemAction = 'incorporate' | 'no-effect-already-included' | 'excluded-limit' | 'remove' | 'no-effect-not-included'
 
-export type BulkTeacherPreviewItem = {
+export type BulkIncorporateItem<V> = {
   id: string
   name: string
   action: 'incorporate' | 'no-effect-already-included' | 'excluded-limit'
   reason?: string
-  syntheticValues?: {
-    maxWeeklyMinutes: number
-    availabilitySummary: string
-    courseCount: number
-    courseIds: string[]
-  }
+  syntheticValues?: V
 }
 
-export type BulkRoomPreviewItem = {
-  id: string
-  name: string
-  action: 'incorporate' | 'no-effect-already-included' | 'excluded-limit'
-  reason?: string
-  syntheticValues?: {
-    capacity: number
-    kind: 'classroom' | 'laboratory'
-    availabilitySummary: string
-  }
-}
+export type BulkTeacherPreviewItem = BulkIncorporateItem<{
+  maxWeeklyMinutes: number
+  availabilitySummary: string
+  courseCount: number
+  courseIds: string[]
+}>
 
-export type BulkRemovePreviewItem = {
-  id: string
-  name: string
-  action: 'remove' | 'no-effect-not-included'
-  reason?: string
-}
+export type BulkRoomPreviewItem = BulkIncorporateItem<{
+  capacity: number
+  kind: 'classroom' | 'laboratory'
+  availabilitySummary: string
+}>
 
-export type BulkTeacherIncorporatePreview = {
-  items: BulkTeacherPreviewItem[]
-  counts: {
-    totalSelected: number
-    toIncorporate: number
-    alreadyIncluded: number
-    excludedByLimit: number
-  }
+export type BulkRemovePreviewItem = { id: string; name: string; action: 'remove' | 'no-effect-not-included'; reason?: string }
+
+export type BulkIncorporatePreview<T> = {
+  items: T[]
+  counts: { totalSelected: number; toIncorporate: number; alreadyIncluded: number; excludedByLimit: number }
   canConfirm: boolean
   limitError: string | null
 }
 
-export type BulkRoomIncorporatePreview = {
-  items: BulkRoomPreviewItem[]
-  counts: {
-    totalSelected: number
-    toIncorporate: number
-    alreadyIncluded: number
-    excludedByLimit: number
-  }
-  canConfirm: boolean
-  limitError: string | null
-}
+export type BulkTeacherIncorporatePreview = BulkIncorporatePreview<BulkTeacherPreviewItem>
+export type BulkRoomIncorporatePreview = BulkIncorporatePreview<BulkRoomPreviewItem>
 
 export type BulkRemovePreview = {
   items: BulkRemovePreviewItem[]
-  counts: {
-    totalSelected: number
-    toRemove: number
-    notIncluded: number
-  }
+  counts: { totalSelected: number; toRemove: number; notIncluded: number }
   canConfirm: boolean
 }
 
-const DEFAULT_WEEKLY_INTERVALS: AcademicInterval[] = [1, 2, 3, 4, 5].map((day) => ({
-  day,
-  startMinute: 480,
-  endMinute: 1320,
-}))
+const DEFAULT_WEEKLY_INTERVALS: AcademicInterval[] = [1, 2, 3, 4, 5].map((day) => ({ day, startMinute: 480, endMinute: 1320 }))
+const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 export function formatAvailabilitySummary(intervals: AcademicInterval[] | null | undefined): string {
   if (!intervals) return 'Sin configurar'
   if (intervals.length === 0) return 'Sin disponibilidad'
-
-  const isStandardWeek =
-    intervals.length === 5 &&
-    intervals.every((interval, idx) => interval.day === idx + 1 && interval.startMinute === 480 && interval.endMinute === 1320)
-  if (isStandardWeek) return 'Lun–Vie · 08:00–22:00'
-
-  const daysMap = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
-  const uniqueDays = [...new Set(intervals.map((i) => i.day))].sort((a, b) => a - b)
-  const dayLabels = uniqueDays.map((d) => daysMap[d - 1] ?? `D${d}`)
-
+  if (intervals.length === 5 && intervals.every((i, idx) => i.day === idx + 1 && i.startMinute === 480 && i.endMinute === 1320)) {
+    return 'Lun–Vie · 08:00–22:00'
+  }
+  const dayLabels = [...new Set(intervals.map((i) => i.day))].sort((a, b) => a - b).map((d) => DAYS_SHORT[d - 1] ?? `D${d}`)
   return `${dayLabels.join(', ')} (${intervals.length} ${intervals.length === 1 ? 'bloque' : 'bloques'})`
+}
+
+function buildUnified<TInc extends { id: string }, TRef extends { id: string }, TOut>(
+  catalogReferences: TRef[] | undefined,
+  includedItems: TInc[],
+  referenceMapping: Record<string, string>,
+  fromIncluded: (inc: TInc, ref: TRef | undefined, referenceId: string | null) => TOut,
+  fromReference: (ref: TRef) => TOut,
+): TOut[] {
+  const catalogList = catalogReferences ?? []
+  const matchedRefIds = new Set<string>()
+  const result: TOut[] = includedItems.map((inc) => {
+    const mappedRefId = referenceMapping[inc.id]
+    const ref = mappedRefId ? catalogList.find((r) => r.id === mappedRefId) : catalogList.find((r) => r.id === inc.id)
+    const referenceId = ref?.id ?? mappedRefId ?? null
+    if (referenceId) matchedRefIds.add(referenceId)
+    return fromIncluded(inc, ref, referenceId)
+  })
+  for (const ref of catalogList) {
+    if (!matchedRefIds.has(ref.id) && !includedItems.some((item) => item.id === ref.id)) result.push(fromReference(ref))
+  }
+  return result
 }
 
 export function buildUnifiedTeachers(
@@ -137,62 +118,18 @@ export function buildUnifiedTeachers(
   includedTeachers: AcademicTeacherResource[],
   referenceMapping: Record<string, string>,
 ): UnifiedTeacherResource[] {
-  const result: UnifiedTeacherResource[] = []
-  const catalogList = catalogReferences ?? []
-  const matchedRefIds = new Set<string>()
-
-  // 1. Process all included teachers in the draft
-  for (const included of includedTeachers) {
-    const mappedRefId = referenceMapping[included.id]
-    const directRef = catalogList.find((ref) => ref.id === included.id)
-    const ref = mappedRefId ? catalogList.find((r) => r.id === mappedRefId) : directRef
-    const referenceId = ref?.id ?? mappedRefId ?? null
-
-    if (referenceId) {
-      matchedRefIds.add(referenceId)
-      result.push({
-        id: included.id,
-        name: included.name,
-        isIncluded: true,
-        isReference: true,
-        isLocal: false,
-        referenceId,
-        courseIds: included.courseIds,
-        maxWeeklyMinutes: included.maxWeeklyMinutes,
-        availability: included.availability,
-        preferences: included.preferences,
-        sectionLimits: included.sectionLimits,
-        facultyId: included.facultyId,
-        category: included.category,
-        qualificationSource: included.qualificationSource,
-      })
-    } else {
-      result.push({
-        id: included.id,
-        name: included.name,
-        isIncluded: true,
-        isReference: false,
-        isLocal: true,
-        referenceId: null,
-        courseIds: included.courseIds,
-        maxWeeklyMinutes: included.maxWeeklyMinutes,
-        availability: included.availability,
-        preferences: included.preferences,
-        sectionLimits: included.sectionLimits,
-        facultyId: included.facultyId,
-        category: included.category,
-        qualificationSource: included.qualificationSource,
-      })
-    }
-  }
-
-  // 2. Add reference teachers not yet included
-  for (const ref of catalogList) {
-    if (matchedRefIds.has(ref.id)) continue
-    // Also check if any included teacher already uses ref.id directly
-    if (includedTeachers.some((t) => t.id === ref.id)) continue
-
-    result.push({
+  return buildUnified(
+    catalogReferences,
+    includedTeachers,
+    referenceMapping,
+    (inc, _ref, referenceId): UnifiedTeacherResource => ({
+      ...inc,
+      isIncluded: true,
+      isReference: Boolean(referenceId),
+      isLocal: !referenceId,
+      referenceId,
+    }),
+    (ref): UnifiedTeacherResource => ({
       id: ref.id,
       name: ref.name,
       isIncluded: false,
@@ -204,10 +141,8 @@ export function buildUnifiedTeachers(
       availability: null,
       preferences: undefined,
       sectionLimits: undefined,
-    })
-  }
-
-  return result
+    }),
+  )
 }
 
 export function buildUnifiedRooms(
@@ -215,53 +150,23 @@ export function buildUnifiedRooms(
   includedRooms: AcademicRoomResource[],
   referenceMapping: Record<string, string>,
 ): UnifiedRoomResource[] {
-  const result: UnifiedRoomResource[] = []
-  const catalogList = catalogReferences ?? []
-  const matchedRefIds = new Set<string>()
-
-  // 1. Process all included rooms in the draft
-  for (const included of includedRooms) {
-    const mappedRefId = referenceMapping[included.id]
-    const directRef = catalogList.find((ref) => ref.id === included.id)
-    const ref = mappedRefId ? catalogList.find((r) => r.id === mappedRefId) : directRef
-    const referenceId = ref?.id ?? mappedRefId ?? null
-
-    if (referenceId) {
-      matchedRefIds.add(referenceId)
-      result.push({
-        id: included.id,
-        name: included.name,
-        isIncluded: true,
-        isReference: true,
-        isLocal: false,
-        referenceId,
-        kind: included.kind ?? ref?.kind ?? 'classroom',
-        capacity: included.capacity,
-        pavilion: ref?.pavilion ?? null,
-        availability: included.availability,
-      })
-    } else {
-      result.push({
-        id: included.id,
-        name: included.name,
-        isIncluded: true,
-        isReference: false,
-        isLocal: true,
-        referenceId: null,
-        kind: included.kind ?? 'classroom',
-        capacity: included.capacity,
-        pavilion: null,
-        availability: included.availability,
-      })
-    }
-  }
-
-  // 2. Add reference rooms not yet included
-  for (const ref of catalogList) {
-    if (matchedRefIds.has(ref.id)) continue
-    if (includedRooms.some((r) => r.id === ref.id)) continue
-
-    result.push({
+  return buildUnified(
+    catalogReferences,
+    includedRooms,
+    referenceMapping,
+    (inc, ref, referenceId): UnifiedRoomResource => ({
+      id: inc.id,
+      name: inc.name,
+      isIncluded: true,
+      isReference: Boolean(referenceId),
+      isLocal: !referenceId,
+      referenceId,
+      kind: inc.kind ?? ref?.kind ?? 'classroom',
+      capacity: inc.capacity,
+      pavilion: referenceId ? (ref?.pavilion ?? null) : null,
+      availability: inc.availability,
+    }),
+    (ref): UnifiedRoomResource => ({
       id: ref.id,
       name: ref.name,
       isIncluded: false,
@@ -272,10 +177,8 @@ export function buildUnifiedRooms(
       capacity: ref.capacity,
       pavilion: ref.pavilion,
       availability: null,
-    })
-  }
-
-  return result
+    }),
+  )
 }
 
 export function filterUnifiedTeachers(
@@ -283,15 +186,11 @@ export function filterUnifiedTeachers(
   query: string,
   inclusionFilter: 'all' | 'included' | 'reference',
 ): UnifiedTeacherResource[] {
-  const cleanQuery = query.trim().toLocaleLowerCase('es')
-  return teachers.filter((teacher) => {
-    if (inclusionFilter === 'included' && !teacher.isIncluded) return false
-    if (inclusionFilter === 'reference' && teacher.isIncluded) return false
-
-    if (!cleanQuery) return true
-    const haystack = `${teacher.id} ${teacher.name}`.toLocaleLowerCase('es')
-    return haystack.includes(cleanQuery)
-  })
+  const q = query.trim().toLocaleLowerCase('es')
+  return teachers.filter((t) =>
+    (inclusionFilter === 'all' || (inclusionFilter === 'included' ? t.isIncluded : !t.isIncluded))
+    && (!q || `${t.id} ${t.name}`.toLocaleLowerCase('es').includes(q)),
+  )
 }
 
 export function filterUnifiedRooms(
@@ -300,50 +199,60 @@ export function filterUnifiedRooms(
   kindFilter: 'all' | 'classroom' | 'laboratory',
   inclusionFilter: 'all' | 'included' | 'reference',
 ): UnifiedRoomResource[] {
-  const cleanQuery = query.trim().toLocaleLowerCase('es')
-  return rooms.filter((room) => {
-    if (kindFilter !== 'all' && room.kind !== kindFilter) return false
-    if (inclusionFilter === 'included' && !room.isIncluded) return false
-    if (inclusionFilter === 'reference' && room.isIncluded) return false
-
-    if (!cleanQuery) return true
-    const haystack = `${room.id} ${room.name} ${room.pavilion ?? ''}`.toLocaleLowerCase('es')
-    return haystack.includes(cleanQuery)
-  })
+  const q = query.trim().toLocaleLowerCase('es')
+  return rooms.filter((r) =>
+    (kindFilter === 'all' || r.kind === kindFilter)
+    && (inclusionFilter === 'all' || (inclusionFilter === 'included' ? r.isIncluded : !r.isIncluded))
+    && (!q || `${r.id} ${r.name} ${r.pavilion ?? ''}`.toLocaleLowerCase('es').includes(q)),
+  )
 }
 
-export function calculateTeacherCounts(
-  catalogReferenceCount: number,
-  includedCount: number,
-  visibleCount: number,
-) {
-  return {
-    references: catalogReferenceCount,
-    included: includedCount,
-    visible: visibleCount,
-  }
-}
+const buildCounts = (references: number, included: number, visible: number) => ({ references, included, visible })
+export const calculateTeacherCounts = buildCounts
+export const calculateRoomCounts = buildCounts
 
-export function calculateRoomCounts(
-  catalogReferenceCount: number,
-  includedCount: number,
-  visibleCount: number,
-) {
-  return {
-    references: catalogReferenceCount,
-    included: includedCount,
-    visible: visibleCount,
-  }
-}
-
-export function calculateAssignedTeacherMinutes(
-  proposal: AcademicProposal | null | undefined,
-  teacherId: string,
-): number | null {
+export function calculateAssignedTeacherMinutes(proposal: AcademicProposal | null | undefined, teacherId: string): number | null {
   if (!proposal || !Array.isArray(proposal.assignments)) return null
-  const teacherAssignments = proposal.assignments.filter((a) => a.teacherId === teacherId)
-  if (teacherAssignments.length === 0) return 0
-  return teacherAssignments.reduce((acc, a) => acc + (a.endMinute - a.startMinute), 0)
+  return proposal.assignments.reduce((acc, a) => (a.teacherId === teacherId ? acc + (a.endMinute - a.startMinute) : acc), 0)
+}
+
+function buildBulkIncorporatePreview<T extends { id: string; name: string; isIncluded: boolean }, V>(
+  selectedIds: string[],
+  unified: T[],
+  currentIncludedCount: number,
+  limit: number,
+  singular: string,
+  plural: string,
+  syntheticValues: (item: T) => V,
+): BulkIncorporatePreview<BulkIncorporateItem<V>> {
+  const map = new Map(unified.map((item) => [item.id, item]))
+  const items: Array<BulkIncorporateItem<V>> = []
+  let toIncorporate = 0
+  let alreadyIncluded = 0
+  let excludedByLimit = 0
+
+  for (const id of selectedIds) {
+    const item = map.get(id)
+    if (!item) continue
+    if (item.isIncluded) {
+      alreadyIncluded += 1
+      items.push({ id: item.id, name: item.name, action: 'no-effect-already-included', reason: `Sin efecto · El ${singular} ya está incorporado en el borrador.` })
+    } else if (currentIncludedCount + toIncorporate >= limit) {
+      excludedByLimit += 1
+      items.push({ id: item.id, name: item.name, action: 'excluded-limit', reason: `Excluido por límite · Se alcanzó el tope de ${limit} ${plural}.` })
+    } else {
+      toIncorporate += 1
+      items.push({ id: item.id, name: item.name, action: 'incorporate', syntheticValues: syntheticValues(item) })
+    }
+  }
+
+  const limitError = currentIncludedCount + toIncorporate > limit ? `Se excedería el límite máximo permitido de ${limit} ${plural}.` : null
+  return {
+    items,
+    counts: { totalSelected: selectedIds.length, toIncorporate, alreadyIncluded, excludedByLimit },
+    canConfirm: toIncorporate > 0 && limitError === null,
+    limitError,
+  }
 }
 
 export function buildBulkIncorporateTeacherPreview(
@@ -351,66 +260,12 @@ export function buildBulkIncorporateTeacherPreview(
   unifiedTeachers: UnifiedTeacherResource[],
   currentIncludedCount: number,
 ): BulkTeacherIncorporatePreview {
-  const selectedMap = new Map(unifiedTeachers.map((t) => [t.id, t]))
-  const items: BulkTeacherPreviewItem[] = []
-  let toIncorporateCount = 0
-  let alreadyIncludedCount = 0
-  let excludedByLimitCount = 0
-
-  for (const id of selectedIds) {
-    const teacher = selectedMap.get(id)
-    if (!teacher) continue
-
-    if (teacher.isIncluded) {
-      alreadyIncludedCount += 1
-      items.push({
-        id: teacher.id,
-        name: teacher.name,
-        action: 'no-effect-already-included',
-        reason: 'Sin efecto · El docente ya está incorporado en el borrador.',
-      })
-    } else {
-      if (currentIncludedCount + toIncorporateCount >= PLANNING_LIMITS.teachers) {
-        excludedByLimitCount += 1
-        items.push({
-          id: teacher.id,
-          name: teacher.name,
-          action: 'excluded-limit',
-          reason: `Excluido por límite · Se alcanzó el tope de ${PLANNING_LIMITS.teachers} docentes.`,
-        })
-      } else {
-        toIncorporateCount += 1
-        items.push({
-          id: teacher.id,
-          name: teacher.name,
-          action: 'incorporate',
-          syntheticValues: {
-            maxWeeklyMinutes: 600,
-            availabilitySummary: 'Lun–Vie · 08:00–22:00 (sintética)',
-            courseCount: teacher.courseIds.length,
-            courseIds: [...teacher.courseIds],
-          },
-        })
-      }
-    }
-  }
-
-  const limitError =
-    currentIncludedCount + toIncorporateCount > PLANNING_LIMITS.teachers
-      ? `Se excedería el límite máximo permitido de ${PLANNING_LIMITS.teachers} docentes.`
-      : null
-
-  return {
-    items,
-    counts: {
-      totalSelected: selectedIds.length,
-      toIncorporate: toIncorporateCount,
-      alreadyIncluded: alreadyIncludedCount,
-      excludedByLimit: excludedByLimitCount,
-    },
-    canConfirm: toIncorporateCount > 0 && limitError === null,
-    limitError,
-  }
+  return buildBulkIncorporatePreview(selectedIds, unifiedTeachers, currentIncludedCount, PLANNING_LIMITS.teachers, 'docente', 'docentes', (t) => ({
+    maxWeeklyMinutes: 600,
+    availabilitySummary: 'Lun–Vie · 08:00–22:00 (sintética)',
+    courseCount: t.courseIds.length,
+    courseIds: [...t.courseIds],
+  }))
 }
 
 export function buildBulkIncorporateRoomPreview(
@@ -418,65 +273,11 @@ export function buildBulkIncorporateRoomPreview(
   unifiedRooms: UnifiedRoomResource[],
   currentIncludedCount: number,
 ): BulkRoomIncorporatePreview {
-  const selectedMap = new Map(unifiedRooms.map((r) => [r.id, r]))
-  const items: BulkRoomPreviewItem[] = []
-  let toIncorporateCount = 0
-  let alreadyIncludedCount = 0
-  let excludedByLimitCount = 0
-
-  for (const id of selectedIds) {
-    const room = selectedMap.get(id)
-    if (!room) continue
-
-    if (room.isIncluded) {
-      alreadyIncludedCount += 1
-      items.push({
-        id: room.id,
-        name: room.name,
-        action: 'no-effect-already-included',
-        reason: 'Sin efecto · El ambiente ya está incorporado en el borrador.',
-      })
-    } else {
-      if (currentIncludedCount + toIncorporateCount >= PLANNING_LIMITS.rooms) {
-        excludedByLimitCount += 1
-        items.push({
-          id: room.id,
-          name: room.name,
-          action: 'excluded-limit',
-          reason: `Excluido por límite · Se alcanzó el tope de ${PLANNING_LIMITS.rooms} ambientes.`,
-        })
-      } else {
-        toIncorporateCount += 1
-        items.push({
-          id: room.id,
-          name: room.name,
-          action: 'incorporate',
-          syntheticValues: {
-            capacity: room.capacity || 45,
-            kind: room.kind,
-            availabilitySummary: 'Lun–Vie · 08:00–22:00 (sintética)',
-          },
-        })
-      }
-    }
-  }
-
-  const limitError =
-    currentIncludedCount + toIncorporateCount > PLANNING_LIMITS.rooms
-      ? `Se excedería el límite máximo permitido de ${PLANNING_LIMITS.rooms} ambientes.`
-      : null
-
-  return {
-    items,
-    counts: {
-      totalSelected: selectedIds.length,
-      toIncorporate: toIncorporateCount,
-      alreadyIncluded: alreadyIncludedCount,
-      excludedByLimit: excludedByLimitCount,
-    },
-    canConfirm: toIncorporateCount > 0 && limitError === null,
-    limitError,
-  }
+  return buildBulkIncorporatePreview(selectedIds, unifiedRooms, currentIncludedCount, PLANNING_LIMITS.rooms, 'ambiente', 'ambientes', (r) => ({
+    capacity: r.capacity || 45,
+    kind: r.kind,
+    availabilitySummary: 'Lun–Vie · 08:00–22:00 (sintética)',
+  }))
 }
 
 export function buildBulkRemovePreview(
@@ -485,40 +286,42 @@ export function buildBulkRemovePreview(
 ): BulkRemovePreview {
   const itemMap = new Map(unifiedItems.map((item) => [item.id, item]))
   const items: BulkRemovePreviewItem[] = []
-  let toRemoveCount = 0
-  let notIncludedCount = 0
-
+  let toRemove = 0
+  let notIncluded = 0
   for (const id of selectedIds) {
     const item = itemMap.get(id)
     if (!item) continue
-
     if (item.isIncluded) {
-      toRemoveCount += 1
-      items.push({
-        id: item.id,
-        name: item.name,
-        action: 'remove',
-      })
+      toRemove += 1
+      items.push({ id: item.id, name: item.name, action: 'remove' })
     } else {
-      notIncludedCount += 1
-      items.push({
-        id: item.id,
-        name: item.name,
-        action: 'no-effect-not-included',
-        reason: 'Sin efecto · El recurso no está incorporado en el borrador.',
-      })
+      notIncluded += 1
+      items.push({ id: item.id, name: item.name, action: 'no-effect-not-included', reason: 'Sin efecto · El recurso no está incorporado en el borrador.' })
     }
   }
+  return { items, counts: { totalSelected: selectedIds.length, toRemove, notIncluded }, canConfirm: toRemove > 0 }
+}
 
-  return {
-    items,
-    counts: {
-      totalSelected: selectedIds.length,
-      toRemove: toRemoveCount,
-      notIncluded: notIncludedCount,
-    },
-    canConfirm: toRemoveCount > 0,
+function applyBulkIncorporate<TInc extends { id: string }, TRef extends { id: string }>(
+  selectedIds: string[],
+  clonedCurrent: TInc[],
+  catalogReferences: TRef[] | undefined,
+  referenceMapping: Record<string, string>,
+  limit: number,
+  createFromRef: (ref: TRef) => TInc,
+): { items: TInc[]; referenceMapping: Record<string, string> } {
+  const newMapping = { ...referenceMapping }
+  const catalogList = catalogReferences ?? []
+  for (const id of selectedIds) {
+    if (clonedCurrent.length >= limit) break
+    if (clonedCurrent.some((item) => item.id === id || newMapping[item.id] === id)) continue
+    const ref = catalogList.find((r) => r.id === id)
+    if (!ref) continue
+    const created = createFromRef(ref)
+    clonedCurrent.push(created)
+    newMapping[created.id] = ref.id
   }
+  return { items: clonedCurrent, referenceMapping: newMapping }
 }
 
 export function applyBulkIncorporateTeachers(
@@ -526,42 +329,16 @@ export function applyBulkIncorporateTeachers(
   currentIncluded: AcademicTeacherResource[],
   catalogReferences: AcademicCatalog['referenceTeachers'] | undefined,
   referenceMapping: Record<string, string>,
-): {
-  teachers: AcademicTeacherResource[]
-  referenceMapping: Record<string, string>
-} {
-  const resultTeachers = [...currentIncluded.map((t) => ({ ...t, courseIds: [...t.courseIds], availability: t.availability.map((i) => ({ ...i })) }))]
-  const newMapping = { ...referenceMapping }
-  const catalogList = catalogReferences ?? []
-
-  for (const id of selectedIds) {
-    if (resultTeachers.length >= PLANNING_LIMITS.teachers) break
-
-    // Check if already incorporated directly or via mapping
-    const alreadyIncluded = resultTeachers.some(
-      (t) => t.id === id || newMapping[t.id] === id,
-    )
-    if (alreadyIncluded) continue
-
-    const ref = catalogList.find((r) => r.id === id)
-    if (!ref) continue
-
-    const newTeacher: AcademicTeacherResource = {
-      id: ref.id,
-      name: ref.name,
-      courseIds: [...(ref.courseIds ?? [])],
-      maxWeeklyMinutes: 600,
-      availability: DEFAULT_WEEKLY_INTERVALS.map((i) => ({ ...i })),
-    }
-
-    resultTeachers.push(newTeacher)
-    newMapping[newTeacher.id] = ref.id
-  }
-
-  return {
-    teachers: resultTeachers,
-    referenceMapping: newMapping,
-  }
+) {
+  const { items: teachers, referenceMapping: nextMap } = applyBulkIncorporate(
+    selectedIds,
+    currentIncluded.map((t) => ({ ...t, courseIds: [...t.courseIds], availability: t.availability.map((i) => ({ ...i })) })),
+    catalogReferences,
+    referenceMapping,
+    PLANNING_LIMITS.teachers,
+    (ref) => ({ id: ref.id, name: ref.name, courseIds: [...(ref.courseIds ?? [])], maxWeeklyMinutes: 600, availability: DEFAULT_WEEKLY_INTERVALS.map((i) => ({ ...i })) }),
+  )
+  return { teachers, referenceMapping: nextMap }
 }
 
 export function applyBulkIncorporateRooms(
@@ -569,85 +346,35 @@ export function applyBulkIncorporateRooms(
   currentIncluded: AcademicRoomResource[],
   catalogReferences: AcademicCatalog['referenceRooms'] | undefined,
   referenceMapping: Record<string, string>,
-): {
-  rooms: AcademicRoomResource[]
-  referenceMapping: Record<string, string>
-} {
-  const resultRooms = [...currentIncluded.map((r) => ({ ...r, availability: r.availability.map((i) => ({ ...i })) }))]
-  const newMapping = { ...referenceMapping }
-  const catalogList = catalogReferences ?? []
-
-  for (const id of selectedIds) {
-    if (resultRooms.length >= PLANNING_LIMITS.rooms) break
-
-    const alreadyIncluded = resultRooms.some(
-      (r) => r.id === id || newMapping[r.id] === id,
-    )
-    if (alreadyIncluded) continue
-
-    const ref = catalogList.find((r) => r.id === id)
-    if (!ref) continue
-
-    const newRoom: AcademicRoomResource = {
-      id: ref.id,
-      name: ref.name,
-      kind: ref.kind,
-      capacity: ref.capacity ?? 45,
-      availability: DEFAULT_WEEKLY_INTERVALS.map((i) => ({ ...i })),
-    }
-
-    resultRooms.push(newRoom)
-    newMapping[newRoom.id] = ref.id
-  }
-
-  return {
-    rooms: resultRooms,
-    referenceMapping: newMapping,
-  }
+) {
+  const { items: rooms, referenceMapping: nextMap } = applyBulkIncorporate(
+    selectedIds,
+    currentIncluded.map((r) => ({ ...r, availability: r.availability.map((i) => ({ ...i })) })),
+    catalogReferences,
+    referenceMapping,
+    PLANNING_LIMITS.rooms,
+    (ref) => ({ id: ref.id, name: ref.name, kind: ref.kind, capacity: ref.capacity ?? 45, availability: DEFAULT_WEEKLY_INTERVALS.map((i) => ({ ...i })) }),
+  )
+  return { rooms, referenceMapping: nextMap }
 }
 
-export function applyBulkRemoveTeachers(
+function applyBulkRemove<T extends { id: string }>(
   selectedIds: string[],
-  currentIncluded: AcademicTeacherResource[],
+  currentIncluded: T[],
   referenceMapping: Record<string, string>,
-): {
-  teachers: AcademicTeacherResource[]
-  referenceMapping: Record<string, string>
-} {
+) {
   const selectedSet = new Set(selectedIds)
-  const remaining = currentIncluded.filter((t) => !selectedSet.has(t.id))
-  const newMapping: Record<string, string> = {}
-  for (const teacher of remaining) {
-    if (referenceMapping[teacher.id]) {
-      newMapping[teacher.id] = referenceMapping[teacher.id]
-    }
-  }
-
-  return {
-    teachers: remaining,
-    referenceMapping: newMapping,
-  }
+  const remaining = currentIncluded.filter((item) => !selectedSet.has(item.id))
+  const nextMap = Object.fromEntries(remaining.flatMap((item) => (referenceMapping[item.id] ? [[item.id, referenceMapping[item.id]]] : [])))
+  return { remaining, referenceMapping: nextMap }
 }
 
-export function applyBulkRemoveRooms(
-  selectedIds: string[],
-  currentIncluded: AcademicRoomResource[],
-  referenceMapping: Record<string, string>,
-): {
-  rooms: AcademicRoomResource[]
-  referenceMapping: Record<string, string>
-} {
-  const selectedSet = new Set(selectedIds)
-  const remaining = currentIncluded.filter((r) => !selectedSet.has(r.id))
-  const newMapping: Record<string, string> = {}
-  for (const room of remaining) {
-    if (referenceMapping[room.id]) {
-      newMapping[room.id] = referenceMapping[room.id]
-    }
-  }
+export function applyBulkRemoveTeachers(selectedIds: string[], currentIncluded: AcademicTeacherResource[], referenceMapping: Record<string, string>) {
+  const { remaining: teachers, referenceMapping: nextMap } = applyBulkRemove(selectedIds, currentIncluded, referenceMapping)
+  return { teachers, referenceMapping: nextMap }
+}
 
-  return {
-    rooms: remaining,
-    referenceMapping: newMapping,
-  }
+export function applyBulkRemoveRooms(selectedIds: string[], currentIncluded: AcademicRoomResource[], referenceMapping: Record<string, string>) {
+  const { remaining: rooms, referenceMapping: nextMap } = applyBulkRemove(selectedIds, currentIncluded, referenceMapping)
+  return { rooms, referenceMapping: nextMap }
 }
