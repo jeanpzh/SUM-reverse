@@ -4,7 +4,10 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
 import {clearCourseSelection,setPlanningCheckbox} from './planning-checkboxes.mjs'
-import {api,generate,response,json,save,resume,closeChat,nav} from './planning-audit/helpers.mjs'
+import {
+ api,applyAssistantOption,assistantDialog,assistantOptions,assistantTurnEndpoint,
+ generate,response,json,save,resume,closeChat,nav,resolveWithAssistant,
+} from './planning-audit/helpers.mjs'
 if(process.env.SUM_REDESIGN_SYNTHETIC!=='1')throw new Error('Owned synthetic stack required')
 const base=new URL(process.env.SUM_REDESIGN_BASE)
 if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw new Error('Owned loopback origin required')
@@ -42,30 +45,27 @@ try{
  }
  const original=await generate(page,!constrained)
  observed.before=coverage(original)
- const requested=response(page,'/consejero')
- await page.getByRole('button',{name:'Consultar consejero',exact:true}).click()
+ const requested=response(page,assistantTurnEndpoint)
+ await resolveWithAssistant(page).click()
  const initial=await json(await requested)
- observed.defaultSimulation=initial.verifiedImpact
- const panel=page.getByRole('dialog',{name:'Consejero de planificación',exact:true})
- await panel.locator('[data-advisor-impact=verified]').waitFor()
- const selected=initial.recommendations.filter(r=>(constrained?['enable_planning_window']:['enable_planning_window','change_delivery_mode']).includes(r.patch.kind))
- assert.equal(selected.length,constrained?1:2)
- for(const r of initial.recommendations){
-  const checkbox=panel.getByRole('checkbox',{name:r.title,exact:true})
-  const desired=selected.some(s=>s.id===r.id)
-  if((await checkbox.getAttribute('aria-checked')==='true')!==desired)await checkbox.click()
- }
- const firstChoice=panel.getByRole('checkbox',{name:selected[0].title,exact:true})
- await firstChoice.click();await firstChoice.click()
- const apply=panel.getByRole('button',{name:'Aplicar seleccionadas y regenerar',exact:true})
- observed.invalidated={applyDisabled:await apply.isDisabled(),describedBy:await apply.getAttribute('aria-describedby'),selectedIds:selected.map(r=>r.id)}
- await page.screenshot({path:resolve(evidence,'selection-before-simulation.png')})
- const simulate=response(page,'/consejero')
- await panel.getByRole('button',{name:'Simular selección actual',exact:true}).click()
- const simulated=await json(await simulate)
- observed.simulation=simulated.verifiedImpact
- await panel.locator('[data-advisor-impact=verified]').waitFor()
+ assert.equal(initial.proposalId,original.proposalId)
+ assert.equal(initial.editVersion,original.editVersion)
+ const selected=initial.options.find(option=>
+  !option.requiresAuthorization &&
+  option.patches.some(patch=>patch.kind==='enable_planning_window'&&patch.allowAfternoon&&patch.allowSaturday) &&
+  option.impact.projectedScheduledSessions>observed.before.components &&
+  option.impact.projectedCompleteSections>observed.before.completeSections)
+ assert.ok(selected,`Se requiere un escenario seguro que mejore la cobertura: ${JSON.stringify(initial.options.map(option=>option.label))}`)
+ observed.simulation=selected.impact
+ observed.patches=selected.patches
+ const panel=assistantDialog(page)
+ const card=assistantOptions(page).filter({has:page.getByRole('heading',{name:selected.label,exact:true})})
+ if(selected!==initial.options[0])await panel.getByText(/^\d+ alternativas? más$/).click()
+ await card.getByLabel(/^Impacto verificado:/).waitFor()
+ const apply=applyAssistantOption(card)
+ await page.screenshot({path:resolve(evidence,'verified-scenario.png')})
  assert.equal(await apply.isEnabled(),true)
+ assert.equal(generationRequests.length,1,'La simulación no regenera la propuesta por sí sola')
  const regenerated=response(page,'/propuestas')
  await apply.click()
  const regen=await regenerated
@@ -75,6 +75,7 @@ try{
  observed.changedTeacherLoads=generationRequests[1].resources.teachers.filter(t=>generationRequests[0].resources.teachers.find(p=>p.id===t.id)?.maxWeeklyMinutes!==t.maxWeeklyMinutes).map(t=>t.id)
  assert.deepEqual(observed.changedTeacherLoads,[],'Safe window/delivery recommendations must not raise teacher load')
  observed.gain={components:observed.after.components-observed.before.components,completeSections:observed.after.completeSections-observed.before.completeSections}
+ await card.getByRole('button',{name:'Ver horario',exact:true}).click()
  await panel.waitFor({state:'hidden'})
  await page.locator('.planning-status-bar').waitFor()
  observed.visibleOutcome=await page.locator('[data-advisor-outcome]').count()
@@ -83,7 +84,11 @@ try{
  assert.equal(drafts.items.length,0,'Applying does not implicitly save')
  assert.equal(observed.appliedRequest.planningPolicy.allowAfternoon,true)
  assert.equal(observed.appliedRequest.planningPolicy.allowSaturday,true)
- if(!constrained)assert.ok(observed.appliedRequest.deliveryModes.includes('split'))
+ for(const patch of selected.patches.filter(patch=>patch.kind==='change_delivery_mode')){
+  for(const courseId of patch.courseIds){
+   assert.ok(generationRequests[1].demands.some(demand=>demand.courseId===courseId&&demand.deliveryMode===patch.deliveryMode))
+  }
+ }
  if(constrained){assert.equal(actual.status,'complete');assert.equal(actual.pending.length,0)}
  assert.ok(observed.gain.components>0,'These synthetic safe recommendations must improve actual coverage')
  assert.ok(observed.gain.completeSections>0,'Actual complete sections must increase')
@@ -92,7 +97,6 @@ try{
  const restored=await resume(page,draft)
  assert.deepEqual(coverage(restored.proposal),observed.after)
  observed.persisted=true
- assert.ok(observed.invalidated.describedBy,'Apply must explain the missing current simulation next to its action')
  assert.equal(observed.visibleOutcome,1,'Show actual measured gain after regeneration')
  assert.deepEqual(errors,[])
  console.log('PASS advisor utility: valid selection -> simulation -> apply -> real gain -> explicit save -> resume')

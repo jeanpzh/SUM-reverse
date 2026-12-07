@@ -76,7 +76,7 @@ jobs:
           SUM_REDESIGN_ENGINE_PORT: '3747'
           SUM_REDESIGN_WEB_PORT: '5746'
           SUM_REDESIGN_EVIDENCE: /tmp/planning-assistant-e2e/access
-          SUM_ASSISTANT_CASES: advisor-saving-state-explains-global-block,responsive-open-rail-does-not-silently-block-workspace,mobile-menu-assistant-close-and-focus
+          SUM_ASSISTANT_CASES: advisor-saving-state-explains-global-block,responsive-floating-assistant-keeps-workspace-accessible,mobile-menu-assistant-close-and-focus
       - name: Advisor application utility
         run: |
           node client/scripts/verify-planning-redesign-stack.mjs verify-planning-advisor-utility.mjs

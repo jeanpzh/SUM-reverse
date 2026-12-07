@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import { clearCourseSelection, selectObservedOfferCourses, setPlanningCheckbox } from '../planning-checkboxes.mjs'
 export const route = '/local/programacion-academica'
 export const api = '/api/local/programacion-academica/v1'
+export const assistantDialog = page => page.getByRole('dialog', { name: 'Asistente', exact: true })
+export const assistantQuestion = page => assistantDialog(page).getByRole('textbox', { name: 'Pregunta o restricción para el asistente', exact: true })
+export const assistantButton = (page, name) => assistantDialog(page).getByRole('button', { name, exact: typeof name === 'string' })
+export const assistantOptions = page => assistantDialog(page).getByLabel('Escenarios verificados en CP-SAT', { exact: true }).getByRole('article')
+export const assistantTurnEndpoint = '/asistente/turnos'
+export const resolveWithAssistant = page => page.getByRole('button', { name: 'Resolver con asistente', exact: true })
+export const applyAssistantOption = card => card.getByRole('button', { name: /^Aplicar (y regenerar|preservando horario)$/ })
 export async function closeChat(page) {
   if (await page.locator('#planning-toggle-chat').getAttribute('aria-expanded') === 'true') {
     const close = page.getByRole('button', { name: 'Cerrar asistente', exact: true })

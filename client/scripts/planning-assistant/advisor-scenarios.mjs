@@ -1,67 +1,85 @@
 import assert from 'node:assert/strict'
-import { selectObservedOfferCourses } from '../planning-checkboxes.mjs'
-const routePattern = '**/propuestas/*/consejero'
-const open = async page => {
-  if (await page.locator('#planning-toggle-chat').getAttribute('aria-expanded') === 'true') await page.locator('#planning-toggle-chat').click()
-  await selectObservedOfferCourses(page)
-  const generated = page.waitForResponse(response => /\/propuestas$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST')
-  await page.locator('#planning-tour-primary').click()
-  const proposal = await (await generated).json()
-  await page.getByRole('button', { name: 'Consultar consejero', exact: true }).click()
-  await page.locator('[data-advisor-impact="verified"]').waitFor({ timeout: 45000 })
-  return proposal
+import {
+  api, applyAssistantOption, assistantButton, assistantDialog, assistantOptions, assistantTurnEndpoint,
+  generate, json, resolveWithAssistant, response,
+} from '../planning-audit/helpers.mjs'
+
+const impact = card => card.getByLabel(/^Impacto verificado:/)
+
+async function analyze(page, proposal) {
+  const pending = response(page, assistantTurnEndpoint)
+  await resolveWithAssistant(page).click()
+  const turn = await json(await pending)
+  assert.equal(turn.proposalId, proposal.proposalId)
+  assert.equal(turn.editVersion, proposal.editVersion)
+  assert.ok(turn.options.length > 0, 'El asistente debe ofrecer escenarios simulados')
+  const card = assistantOptions(page).filter({ has: page.getByRole('heading', { name: turn.options[0].label, exact: true }) }).last()
+  await impact(card).waitFor()
+  return card
 }
-const sheet = page => page.getByRole('dialog', { name: 'Consejero de planificación', exact: true })
 
 export const advisorScenarios = [
-  ['advisor-selection-invalidates-impact', async ({ page }) => {
-    await open(page)
-    const apply = sheet(page).getByRole('button', { name: 'Aplicar seleccionadas y regenerar', exact: true })
-    const check = sheet(page).getByRole('checkbox').first()
-    await check.click()
-    assert.equal(await apply.isDisabled(), true)
-    assert.equal(await page.locator('[data-advisor-impact="verified"]').count(), 0)
-    await sheet(page).getByRole('button', { name: 'Simular selección actual', exact: true }).click()
-    await page.locator('[data-advisor-impact="verified"]').waitFor({ timeout: 45000 })
+  ['advisor-proposal-change-invalidates-impact', async ({ page }) => {
+    const original = await generate(page, true)
+    const card = await analyze(page, original)
+    assert.equal(await applyAssistantOption(card).isEnabled(), true)
+    const regenerated = await generate(page)
+    assert.notEqual(regenerated.proposalId, original.proposalId)
+
+    await page.getByRole('button', { name: 'Abrir asistente', exact: true }).click()
+    const stale = card.getByRole('button', { name: 'Propuesta anterior', exact: true })
+    await stale.waitFor()
+    assert.equal(await stale.isDisabled(), true)
+    assert.equal(await applyAssistantOption(card).count(), 0)
+    await analyze(page, regenerated)
   }],
   ['advisor-applies-only-on-command-and-regenerates', async ({ page, base }) => {
     const generations = []
     page.on('request', request => {
-      if (request.method() === 'POST' && /\/propuestas$/.test(new URL(request.url()).pathname)) generations.push(request.postDataJSON())
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v1/propuestas')) {
+        generations.push(request.postDataJSON())
+      }
     })
-    const original = await open(page)
-    assert.equal(generations.length, 1, 'Consulting advice does not regenerate')
-    const pending = page.waitForResponse(response => /\/propuestas$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST')
-    await sheet(page).getByRole('button', { name: 'Aplicar seleccionadas y regenerar', exact: true }).click()
-    const response = await pending
-    assert.equal(response.status(), 200)
-    const regenerated = await response.json()
+    const original = await generate(page, true)
+    const card = await analyze(page, original)
+    assert.equal(generations.length, 1, 'Analizar y simular no regenera la propuesta')
+    const pending = response(page, '/propuestas')
+    await applyAssistantOption(card).click()
+    const regenerated = await json(await pending)
     assert.notEqual(regenerated.proposalId, original.proposalId)
-    await sheet(page).waitFor({ state: 'hidden' })
+    await card.getByRole('button', { name: 'Aplicada', exact: true }).waitFor()
     assert.equal(generations.length, 2)
-    const drafts = await page.request.get(`${base}/api/local/programacion-academica/v1/borradores`)
-    assert.equal(drafts.status(), 200)
-    assert.equal((await drafts.json()).items.length, 0, 'Applying advice does not implicitly save/publish')
+    const drafts = await json(await page.request.get(`${base}${api}/borradores`))
+    assert.deepEqual(drafts.items, [], 'Aplicar el escenario no guarda ni publica implícitamente')
+    const publications = await json(await page.request.get(`${base}${api}/publicaciones`))
+    assert.deepEqual(publications.items, [])
   }],
-  ['advisor-retry-preserves-requested-selection', context => retrySelection(context, false)],
-  ['advisor-retry-preserves-empty-selection', context => retrySelection(context, true)],
+  ['advisor-retry-preserves-requested-constraints', context => retryScenario(context, true)],
+  ['advisor-retry-preserves-unrestricted-request', context => retryScenario(context, false)],
 ]
 
-async function retrySelection({ page }, empty) {
-  await open(page)
-  const checks = sheet(page).getByRole('checkbox')
-  if (empty) {
-    for (const check of await checks.all()) if (await check.getAttribute('aria-checked') === 'true') await check.click()
-  } else await checks.first().click()
+async function retryScenario({ page }, restricted) {
+  const proposal = await generate(page, true)
   const attempted = []
-  await page.route(routePattern, async route => {
+  await page.route(`**${assistantTurnEndpoint}`, async route => {
     attempted.push(route.request().postDataJSON())
     if (attempted.length === 1) await route.abort()
     else await route.continue()
   })
-  await sheet(page).getByRole('button', { name: 'Simular selección actual', exact: true }).click()
-  await sheet(page).getByRole('button', { name: 'Reintentar consejero', exact: true }).click()
-  await page.locator('[data-advisor-impact="verified"]').waitFor({ timeout: 45000 })
-  if (empty) assert.deepEqual(attempted[0].selectedRecommendationIds, [])
-  assert.deepEqual(attempted[1], attempted[0], 'Retry must preserve selectedRecommendationIds, including []')
+  await page.getByRole('button', { name: 'Abrir asistente', exact: true }).click()
+  await assistantButton(page, restricted ? 'Completar sin usar sábados' : /^Resolver \d+ pendientes$/).click()
+  const pending = response(page, assistantTurnEndpoint)
+  await assistantButton(page, 'Reintentar').click()
+  const turn = await json(await pending)
+  await assistantDialog(page).getByLabel(/^Impacto verificado:/).first().waitFor()
+  assert.equal(turn.proposalId, proposal.proposalId)
+  assert.equal(attempted.length, 2)
+  assert.deepEqual(attempted[0].action, restricted
+    ? { kind: 'simulate', constraints: ['avoid_saturday'] }
+    : { kind: 'diagnose_and_simulate' })
+  assert.deepEqual(attempted[1], attempted[0], 'Reintentar conserva la acción y el ámbito de la simulación')
+  if (restricted) {
+    assert.ok(turn.options.length > 0)
+    assert.ok(turn.options.every(option => option.patches.every(patch => patch.allowSaturday !== true)))
+  }
 }

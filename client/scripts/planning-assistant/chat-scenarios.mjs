@@ -1,72 +1,115 @@
 import assert from 'node:assert/strict'
-const input = page => page.getByLabel('Pregunta normativa', { exact: true })
-const send = page => page.getByRole('button', { name: 'Enviar consulta', exact: true })
-const answers = page => page.locator('[data-normative-status]')
-const endpoint = '**/normativa/consultas'
+import {
+  assistantButton, assistantDialog, assistantQuestion, assistantTurnEndpoint, json, response,
+} from '../planning-audit/helpers.mjs'
+
+const input = assistantQuestion
+const send = page => assistantButton(page, 'Enviar consulta')
+const stop = page => assistantButton(page, 'Detener análisis')
+const retry = page => assistantButton(page, 'Reintentar')
+const conversation = page => assistantDialog(page).getByLabel('Conversación del asistente de planificación', { exact: true })
+const messages = (page, author) => conversation(page).locator(`[data-slot="message"][data-role="${author}"]`)
+const answers = page => messages(page, 'assistant').and(page.locator('[data-message-state="done"]'))
+const endpoint = `**${assistantTurnEndpoint}`
+const loadQuestion = '¿Cuál es la carga lectiva máxima?'
+const ordinaryPrompt = '¿Carga máxima docente ordinario?'
+const contractedPrompt = '¿Carga máxima docente contratado?'
+
+async function ask(page, question) {
+  const reply = response(page, assistantTurnEndpoint)
+  await input(page).fill(question)
+  await send(page).click()
+  return reply
+}
+
+async function choose(page, label) {
+  const reply = response(page, assistantTurnEndpoint)
+  await assistantButton(page, label).click()
+  return reply
+}
 
 export const chatScenarios = [
   ['chat-real-response-and-scope', async ({ page }) => {
-    let count = 0
-    page.on('request', request => { if (request.url().includes('/normativa/consultas')) count++ })
-    assert.equal(count, 0)
-    await input(page).fill('¿Cuál es la carga lectiva máxima?')
-    const response = page.waitForResponse(response => response.url().includes('/normativa/consultas'))
-    await send(page).click()
-    const result = await (await response).json()
+    const calls = []
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.endsWith(assistantTurnEndpoint)) calls.push(request.postDataJSON())
+    })
+    assert.deepEqual(calls, [])
+    const result = await json(await ask(page, loadQuestion))
     await answers(page).waitFor()
-    assert.equal(result.context.teacherType, 'unknown')
-    assert.equal(result.status, 'not-determined')
-    await page.locator('.planning-chat__context-summary').click()
-    await page.getByLabel('Régimen docente').selectOption('ordinario')
+    assert.equal(calls[0].normativeScope.facultyId, 'FISI')
+    assert.equal(calls[0].normativeScope.teacherType, 'unknown')
+    assert.equal(result.question, loadQuestion)
+    assert.equal(result.source.mode, 'autonomous-deterministic')
+    assert.equal(result.source.fallbackReason, 'disabled')
+    assert.deepEqual(result.citations, [])
+
+    await assistantButton(page, 'Nueva conversación').click()
     assert.equal(await answers(page).count(), 0)
-    await input(page).fill('¿Cuál es la carga lectiva máxima?')
-    await send(page).click()
-    await answers(page).waitFor()
-    await page.getByRole('button', { name: /^Fuentes localizadas/ }).click()
-    assert.ok(await answers(page).getByRole('link').count() > 0)
-    assert.equal(count, 2)
+    const ordinary = await json(await choose(page, ordinaryPrompt))
+    assert.deepEqual(calls[1].action, { kind: 'load_cap', teacherType: 'ordinario' })
+    assert.equal(calls[1].previousTurns, undefined)
+    assert.ok(ordinary.citations.length > 0)
+    await assistantButton(page, /^\d+ fuentes?$/).click()
+    await answers(page).getByRole('link').first().waitFor()
+    assert.equal(calls.length, 2)
   }],
   ['chat-retry-resends-failed-turn', async ({ page }) => {
-    let count = 0
+    const calls = []
     await page.route(endpoint, async route => {
-      count++
-      if (count === 1) await route.abort()
+      calls.push(route.request().postDataJSON())
+      if (calls.length === 1) await route.abort()
       else await route.continue()
     })
     await input(page).fill('Pregunta sintética que fallará una vez')
     await send(page).click()
-    const retry = page.getByRole('button', { name: 'Reintentar consulta normativa', exact: true })
-    await retry.waitFor()
+    await retry(page).waitFor()
     await input(page).fill('Borrador nuevo sin enviar')
-    await retry.click()
-    await answers(page).waitFor({ timeout: 4000 })
-    assert.equal(count, 2, 'Retry must send the request without another Enviar click')
-    assert.equal(await input(page).inputValue(), 'Borrador nuevo sin enviar', 'Retry must not overwrite an unrelated composer draft')
-    assert.equal(await page.locator('[data-slot="message-scroller-item"]').count(), 1, 'Retry updates its failed turn')
+    await retry(page).click()
+    await answers(page).waitFor()
+    assert.equal(calls.length, 2, 'Reintentar envía la consulta sin volver a pulsar Enviar')
+    assert.deepEqual(calls[1], calls[0])
+    assert.equal(await input(page).inputValue(), 'Borrador nuevo sin enviar')
+    assert.equal(await messages(page, 'user').count(), 1, 'Reintentar actualiza el turno fallido')
   }],
   ['chat-double-submit-keeps-one-pending-request', async ({ page }) => {
     let count = 0
-    let held
-    await page.route(endpoint, route => { count++; held = route })
-    await input(page).fill('Consulta sintética doble clic')
-    await send(page).dblclick()
-    assert.equal(await page.getByText('Consulta cancelada.', { exact: true }).count(), 0, 'Second click on Enviar must not activate the replacement Cancelar button')
-    await page.getByRole('button', { name: 'Cancelar consulta', exact: true }).waitFor()
+    const captured = page.waitForRequest(request => new URL(request.url()).pathname.endsWith(assistantTurnEndpoint))
+    let release
+    const gate = new Promise(resolve => { release = resolve })
+    await page.route(endpoint, async route => {
+      count++
+      await gate
+      await route.continue()
+    })
+    try {
+      await input(page).fill('Consulta sintética con doble envío por teclado')
+      await input(page).press('Enter')
+      await stop(page).waitFor()
+      await captured
+      await input(page).fill('Segundo envío mientras el primero sigue pendiente')
+      await input(page).press('Enter')
+      assert.equal(await assistantDialog(page).getByText('Consulta detenida', { exact: true }).count(), 0)
+      assert.equal(count, 1)
+    } finally {
+      release()
+    }
+    await answers(page).waitFor()
+    assert.equal(await messages(page, 'user').count(), 1)
     assert.equal(count, 1)
-    assert.equal(await page.locator('[data-slot="message-scroller-item"]').count(), 1)
-    await page.getByRole('button', { name: 'Cancelar consulta', exact: true }).click()
-    if (held) await held.abort().catch(() => {})
   }],
   ['chat-http-error-recovers-on-retry', async ({ page }) => {
     let count = 0
     await page.route(endpoint, async route => {
       count++
-      if (count === 1) await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'NORMATIVE_UPSTREAM_ERROR', message: 'Motor sintético no disponible' } }) })
-      else await route.continue()
+      if (count === 1) {
+        await route.fulfill({ status: 503, json: { error: { code: 'SYNTHETIC_UNAVAILABLE', message: 'Motor sintético no disponible' } } })
+      } else await route.continue()
     })
     await input(page).fill('Consulta sintética con error HTTP')
     await send(page).click()
-    await page.getByRole('button', { name: 'Reintentar consulta normativa', exact: true }).click()
+    await assistantDialog(page).getByText('Motor sintético no disponible', { exact: true }).waitFor()
+    await retry(page).click()
     await answers(page).waitFor()
     assert.equal(count, 2)
   }],
@@ -78,108 +121,70 @@ export const chatScenarios = [
     await input(page).fill('Consulta sintética cancelada')
     await send(page).click()
     await captured
-    await page.getByRole('button', { name: 'Cancelar consulta', exact: true }).focus()
-    await page.keyboard.press('Enter')
-    await page.getByText('Consulta cancelada.', { exact: true }).waitFor()
+    await stop(page).press('Enter')
+    const stopped = assistantDialog(page).getByText('Consulta detenida', { exact: true })
+    await stopped.waitFor()
     await held.abort().catch(() => {})
     await page.unroute(endpoint)
-    await input(page).fill('Nueva pregunta después de cancelar')
-    await send(page).click()
+    const result = await json(await ask(page, 'Nueva pregunta después de cancelar'))
+    assert.equal(result.question, 'Nueva pregunta después de cancelar')
     await answers(page).waitFor()
-    assert.equal(await page.getByText('Consulta cancelada.', { exact: true }).count(), 1)
+    assert.equal(await stopped.count(), 1)
   }],
   ['chat-rejects-mismatched-response', async ({ page }) => {
     await page.route(endpoint, async route => {
-      const response = await route.fetch()
-      const body = await response.json()
-      await route.fulfill({ response, json: { ...body, question: 'Pregunta sintética distinta' } })
+      const original = await route.fetch()
+      const body = await json(original)
+      await route.fulfill({ response: original, json: { ...body, question: 'Pregunta sintética distinta' } })
     })
     await input(page).fill('Pregunta sintética original')
     await send(page).click()
-    await page.getByRole('button', { name: 'Reintentar consulta normativa', exact: true }).waitFor()
+    await assistantDialog(page).getByText('Respuesta de otra pregunta', { exact: true }).waitFor()
+    await retry(page).waitFor()
     assert.equal(await answers(page).count(), 0)
   }],
-  ['chat-invalid-date-and-mobile-history', async ({ page }) => {
-    await page.locator('.planning-chat__context-summary').click()
-    await page.getByLabel('Fecha de consulta', { exact: true }).fill('')
-    assert.equal(await send(page).isDisabled(), true)
-    await page.getByLabel('Fecha de consulta', { exact: true }).fill('2026-11-10')
-    await input(page).fill('Pregunta sintética desde móvil')
-    await send(page).click()
+  ['chat-default-date-and-mobile-history', async ({ page }) => {
+    const sent = await ask(page, loadQuestion)
+    const expectedDate = await page.evaluate(() => {
+      const now = new Date()
+      return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-')
+    })
+    assert.equal(sent.request().postDataJSON().normativeScope.asOf, expectedDate)
+    const result = await json(sent)
     await answers(page).waitFor()
     await page.setViewportSize({ width: 390, height: 844 })
-    assert.equal(await answers(page).isVisible(), true)
+    await answers(page).waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-    await page.getByRole('button', { name: 'Cerrar asistente', exact: true }).click()
-    await page.locator('#planning-toggle-chat').click()
+    await assistantButton(page, 'Cerrar asistente').click()
+    await assistantDialog(page).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Abrir asistente', exact: true }).click()
+    await answers(page).waitFor()
     assert.equal(await answers(page).count(), 1)
+    assert.ok((await answers(page).innerText()).includes(result.answer))
   }],
-  ['chat-named-regime-mismatch-offers-explicit-requery', async ({ page }) => {
-    await input(page).fill('¿Cuál es la carga lectiva máxima para un docente ordinario?')
-    const first = page.waitForResponse(response => response.url().includes('/normativa/consultas'))
-    await send(page).click()
-    assert.equal((await first).request().postDataJSON().teacherType, 'unknown')
-    await answers(page).waitFor()
-    await page.getByText('La pregunta menciona el régimen ordinario, pero el filtro está en Todos los regímenes.').waitFor()
-    const second = page.waitForResponse(response => response.url().includes('/normativa/consultas'))
-    await page.getByRole('button', { name: 'Consultar como docente ordinario', exact: true }).click()
-    const sent = (await second).request().postDataJSON()
-    const result = await (await second).json()
-    assert.equal(sent.teacherType, 'ordinario')
-    assert.equal(sent.previousQuestion, undefined)
-    assert.equal(result.context.teacherType, 'ordinario')
+  ['chat-normative-gap-offers-explicit-regime-requery', async ({ page }) => {
+    const first = await choose(page, contractedPrompt)
+    assert.equal(first.request().postDataJSON().normativeScope.teacherType, 'unknown')
+    const ambiguous = await json(first)
+    assert.equal(ambiguous.normativeStatus, 'not-determined')
+    const second = await choose(page, '¿Y para un docente ordinario?')
+    const sent = second.request().postDataJSON()
+    assert.deepEqual(sent.action, { kind: 'load_cap', teacherType: 'ordinario' })
+    assert.equal(sent.normativeScope.teacherType, 'unknown', 'La acción del turno no cambia el ámbito base')
+    const result = await json(second)
     assert.ok(result.citations.length > 0)
-    // The filter is never changed silently.
-    assert.ok((await page.locator('.planning-chat__context-meta').innerText()).includes('Todos los regímenes'))
+    await assistantButton(page, /^\d+ fuentes?$/).waitFor()
   }],
-  ['chat-teacher-profile-sets-regime-and-locks-filter', async ({ page }) => {
-    await page.locator('.planning-chat__context-summary').click()
-    const teacher = page.getByLabel('Docente (prototipo', { exact: false })
-    await teacher.selectOption('REF-TEACHER-001')
-    assert.equal(await page.getByLabel('Régimen docente').inputValue(), 'ordinario')
-    assert.equal(await page.getByLabel('Régimen docente').isDisabled(), true)
-    assert.ok((await page.locator('.planning-chat__context-meta').innerText()).includes('REF-TEACHER-001 · Ordinario TC'))
-    await input(page).fill('¿Cuál es la carga lectiva máxima?')
-    const ordinary = page.waitForResponse(response => response.url().includes('/normativa/consultas'))
-    await send(page).click()
-    const ordinaryResult = await (await ordinary).json()
-    assert.equal((await ordinary).request().postDataJSON().teacherType, 'ordinario')
-    assert.ok(ordinaryResult.citations.length > 0)
-    await answers(page).waitFor()
-    assert.equal(await page.getByText(/La pregunta menciona el régimen/).count(), 0)
-    // Another teacher starts another conversation and uses that profile's regime.
-    await teacher.selectOption('REF-TEACHER-003')
-    assert.equal(await answers(page).count(), 0)
-    assert.equal(await page.getByLabel('Régimen docente').inputValue(), 'contratado')
-    await input(page).fill('¿Cuál es la carga lectiva máxima?')
-    const contract = page.waitForResponse(response => response.url().includes('/normativa/consultas'))
-    await send(page).click()
-    const contractResult = await (await contract).json()
-    assert.equal((await contract).request().postDataJSON().teacherType, 'contratado')
-    assert.equal(contractResult.citations.length, 0)
-    await answers(page).waitFor()
-    assert.ok((await answers(page).innerText()).includes('docente contratado'))
-    // Clearing the teacher unlocks the manual regime filter.
-    await teacher.selectOption('')
-    assert.equal(await page.getByLabel('Régimen docente').isDisabled(), false)
-    assert.equal(await page.getByLabel('Régimen docente').inputValue(), 'unknown')
-  }],
-  ['chat-suggestion-keeps-selected-teacher', async ({ page }) => {
-    await page.locator('.planning-chat__context-summary').click()
-    await page.getByLabel('Docente (prototipo', { exact: false }).selectOption('REF-TEACHER-003')
-    const response = page.waitForResponse(response => response.url().includes('/normativa/consultas'))
-    await page.getByRole('button', { name: /¿Quién aprueba la asignación de actividades lectivas\?/ }).click()
-    assert.equal((await response).request().postDataJSON().teacherType, 'contratado')
-    await answers(page).waitFor()
-    assert.ok((await page.locator('.planning-chat__context-meta').innerText()).includes('REF-TEACHER-003 · Contratado TP'))
-    assert.equal(await page.getByLabel('Régimen docente').isDisabled(), true)
-  }],
-  ['chat-profile-and-named-regime-disagree-warns', async ({ page }) => {
-    await page.locator('.planning-chat__context-summary').click()
-    await page.getByLabel('Docente (prototipo', { exact: false }).selectOption('REF-TEACHER-003')
-    await input(page).fill('¿Cuál es la carga lectiva máxima para un docente ordinario?')
-    await send(page).click()
-    await answers(page).waitFor()
-    await page.getByText('La pregunta menciona el régimen ordinario, pero esta consulta usó el régimen contratado.').waitFor()
+  ['chat-suggestion-sends-explicit-regime', async ({ page }) => {
+    const ordinary = await json(await choose(page, ordinaryPrompt))
+    assert.ok(ordinary.citations.length > 0)
+    const reply = await choose(page, '¿Y para un docente contratado?')
+    const request = reply.request().postDataJSON()
+    assert.deepEqual(request.action, { kind: 'load_cap', teacherType: 'contratado' })
+    const result = await json(reply)
+    assert.equal(result.normativeStatus, 'not-determined')
+    assert.deepEqual(result.citations, [])
+    await answers(page).last().waitFor()
+    await assistantButton(page, '¿Y para un docente ordinario?').waitFor()
   }],
 ]

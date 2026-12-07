@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {api,closeChat,nav,response,json,singleCourse,generate,save} from './helpers.mjs'
+import {api,assistantButton,assistantDialog,assistantTurnEndpoint,closeChat,nav,response,json,singleCourse,generate,save} from './helpers.mjs'
 export const interactionScenarios = [
   ['empty-workspace-six-destinations',async ({page,record}) => {
     await closeChat(page)
@@ -77,29 +77,34 @@ export const interactionScenarios = [
     await page.getByLabel('Nombre de la propuesta',{exact:true}).fill(`AUDIT delay ${Date.now()}`)
     const pending=response(page,'/borradores/guardar')
     await page.locator('#planning-tour-save').click();await started
-    const advisor=page.getByRole('button',{name:'Consultar consejero',exact:true})
-    const disabled=await advisor.isDisabled()
-    const explanation=await page.locator('#planning-tour-save').innerText()
-    record({disabledDuringSave:disabled,globalSaveLabel:explanation,nearbyReason:await advisor.getAttribute('aria-describedby')})
-    const reasonId=await advisor.getAttribute('aria-describedby')
-    const reasonText=reasonId ? await page.locator(`[id=${JSON.stringify(reasonId)}]`).innerText() : ''
-    if(reasonId){
+    const advisor=page.getByRole('button',{name:'Resolver con asistente',exact:true})
+    try {
+      const explanation=await page.locator('#planning-tour-save').innerText()
+      const reasonId=await advisor.getAttribute('aria-describedby')
+      const disabled=await advisor.isDisabled()
+      record({disabledDuringSave:disabled,globalSaveLabel:explanation,nearbyReason:reasonId})
+      assert.equal(disabled,true)
+      assert.match(explanation,/Guardando/)
+      assert.ok(reasonId,'Disabled assistant action must have a nearby accessible reason')
+      const reason=page.locator(`[id=${JSON.stringify(reasonId)}]`)
+      assert.match(await reason.innerText(),/Esperando a que termine la operación con la propuesta/)
       await page.setViewportSize({width:390,height:844})
-      await page.locator(`[id=${JSON.stringify(reasonId)}]`).waitFor()
+      await reason.waitFor()
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true)
       await capture('advisor-saving-reason-390')
       await page.setViewportSize({width:1440,height:1000})
+    } finally {
+      release()
     }
-    release();await json(await pending)
-    assert.ok(reasonId,'Disabled advisor must have a nearby accessible reason')
-    assert.match(reasonText,/Esperando a que termine la operación con la propuesta/)
-    await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Consultar consejero'&&!b.matches(':disabled')))
+    await json(await pending)
+    await advisor.and(page.locator(':enabled')).waitFor()
     assert.equal(await advisor.getAttribute('aria-describedby'),null)
-    assert.match(explanation,/Guardando/)
+    const analysis=response(page,assistantTurnEndpoint)
     await advisor.click()
-    await page.getByRole('dialog',{name:'Consejero de planificación',exact:true}).waitFor()
+    await assistantDialog(page).waitFor()
+    await json(await analysis)
     await page.keyboard.press('Escape')
-    await page.getByRole('dialog',{name:'Consejero de planificación',exact:true}).waitFor({state:'hidden'})
+    await assistantDialog(page).waitFor({state:'hidden'})
     assert.equal(await advisor.isEnabled(),true)
   }],
   ['responsive-floating-assistant-keeps-workspace-accessible',async ({page,record}) => {
@@ -108,10 +113,10 @@ export const interactionScenarios = [
     const observations=[]
     for(const width of [1280,1100,1024,900,720,390,1440]){
       await page.setViewportSize({width,height:850})
-      const window=page.getByRole('dialog',{name:'Asistente normativo',exact:true})
+      const window=assistantDialog(page)
       observations.push({width,windowVisible:await window.isVisible(),modal:await window.getAttribute('aria-modal'),
         bodyPointerEvents:await page.evaluate(()=>document.body.style.pointerEvents),
-        advisorAccessibleCount:await page.getByRole('button',{name:'Consultar consejero',exact:true}).count()})
+        advisorAccessibleCount:await page.getByRole('button',{name:'Resolver con asistente',exact:true}).count()})
     }
     record({resizeMatrix:observations})
     assert.ok(observations.every(row=>row.windowVisible && row.modal==='false' && row.bodyPointerEvents!=='none' && row.advisorAccessibleCount===1))
@@ -121,13 +126,13 @@ export const interactionScenarios = [
     await page.setViewportSize({width:390,height:844})
     const toggle=page.locator('#planning-toggle-chat')
     await toggle.click()
-    const window=page.getByRole('dialog',{name:'Asistente normativo',exact:true})
+    const window=assistantDialog(page)
     await window.waitFor()
     await page.keyboard.press('Escape');await window.waitFor({state:'hidden'})
-    const pill=page.locator('.planning-copilot').getByRole('button',{name:'Abrir asistente normativo',exact:true})
+    const pill=page.getByRole('button',{name:'Abrir asistente de planificación',exact:true})
     assert.equal(await pill.evaluate(el=>el===document.activeElement),true)
     await pill.press('Enter')
-    await window.getByRole('button',{name:'Cerrar asistente',exact:true}).click()
+    await assistantButton(page,'Cerrar asistente').click()
     await window.waitFor({state:'hidden'})
     assert.equal(await toggle.evaluate(el=>el===document.activeElement),true)
     await nav(page,'preparacion','cursos')
