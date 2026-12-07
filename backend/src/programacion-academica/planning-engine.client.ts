@@ -3,6 +3,7 @@ import type {
   AcademicAdvisorBottleneck,
   AcademicAdvisorRecommendation,
   AcademicAdvisorResponse,
+  AcademicAssistantReviewContext,
   AcademicCatalog,
   AcademicPlanningResources,
   AcademicProposal,
@@ -48,6 +49,11 @@ export async function trySolveWithPythonEngine(
   catalog: AcademicCatalog,
   resources: AcademicPlanningResources,
   fetchImpl: typeof fetch = globalThis.fetch,
+  preservation?: {
+    existingAssignments?: AcademicAssignment[]
+    preserveExistingAssignments?: boolean
+    priorityPreserveTeacherIds?: string[]
+  },
 ): Promise<GeneratorResult | null> {
   const baseUrl = engineUrl()
   if (!baseUrl) return null
@@ -81,6 +87,15 @@ export async function trySolveWithPythonEngine(
     startStepMinutes: input.startStepMinutes,
     allocationPolicy: input.allocationPolicy ?? 'preferences',
     ...(input.planningPolicy ? { planningPolicy: input.planningPolicy } : {}),
+    ...(preservation?.preserveExistingAssignments && preservation.existingAssignments?.length
+      ? {
+          preserveExistingAssignments: true,
+          existingAssignments: preservation.existingAssignments,
+          ...(preservation.priorityPreserveTeacherIds?.length
+            ? { priorityPreserveTeacherIds: preservation.priorityPreserveTeacherIds }
+            : {}),
+        }
+      : {}),
     maxTimeSeconds: 2.5,
   }
 
@@ -418,6 +433,47 @@ export function buildLocalDeterministicAdvisor(
   return { summary, bottlenecks, recommendations }
 }
 
+export function buildPythonAdvisorProposalPayload(
+  proposal: AcademicProposal,
+  input: GeneratorInput,
+  resources: AcademicPlanningResources,
+  requirements: RequiredSession[],
+  catalog: AcademicCatalog,
+  selectedRecommendationIds?: string[],
+  reviewContext?: AcademicAssistantReviewContext,
+) {
+  const teacherNames = new Map(resources.teachers.map((t) => [t.id, t.name]))
+  const roomNames = new Map(resources.rooms.map((r) => [r.id, r.name]))
+  const courseNames = new Map(catalog.courses.map((c) => [c.courseId, c.name]))
+  const sections = prepareGeneratorInput(input).schedule.sections
+  return {
+    ...(selectedRecommendationIds ? { selectedRecommendationIds } : {}),
+    windows: input.windows,
+    startStepMinutes: input.startStepMinutes,
+    proposalId: proposal.proposalId,
+    editVersion: proposal.editVersion ?? 0,
+    courses: input.courses.map((c) => ({ ...c, name: courseNames.get(c.courseId) ?? c.courseId })),
+    teachers: input.teachers.map((t) => ({ ...t, name: teacherNames.get(t.id) ?? t.id })),
+    rooms: input.rooms.map((r) => ({ ...r, name: roomNames.get(r.id) ?? r.id })),
+    sections,
+    requirements,
+    assignments: proposal.assignments.map((a) => ({
+      id: a.sessionId,
+      sectionId: a.sectionId,
+      teacherId: a.teacherId,
+      roomId: a.roomId,
+      interval: { day: a.day, startMinute: a.startMinute, endMinute: a.endMinute },
+      ...(a.sessionType ? { sessionType: a.sessionType } : {}),
+    })),
+    pending: proposal.pending,
+    diagnostics: proposal.diagnostics,
+    ...(input.planningPolicy ? { planningPolicy: input.planningPolicy } : {}),
+    referenceTeachers: catalog.referenceTeachers ?? [],
+    referenceRooms: (catalog.referenceRooms ?? []).map(({ id, name, capacity, kind }) => ({ id, name, capacity, kind })),
+    ...(reviewContext ? { reviewContext } : {}),
+  }
+}
+
 export async function analyzeProposalAdvisor(
   proposal: AcademicProposal,
   input: GeneratorInput,
@@ -429,35 +485,14 @@ export async function analyzeProposalAdvisor(
 ): Promise<AcademicAdvisorResponse> {
   const baseUrl = engineUrl()
   if (baseUrl) {
-    const teacherNames = new Map(resources.teachers.map((t) => [t.id, t.name]))
-    const roomNames = new Map(resources.rooms.map((r) => [r.id, r.name]))
-    const courseNames = new Map(catalog.courses.map((c) => [c.courseId, c.name]))
-    const sections = prepareGeneratorInput(input).schedule.sections
-    const payload = {
-      selectedRecommendationIds,
-      windows: input.windows,
-      startStepMinutes: input.startStepMinutes,
-      proposalId: proposal.proposalId,
-      editVersion: proposal.editVersion ?? 0,
-      courses: input.courses.map((c) => ({ ...c, name: courseNames.get(c.courseId) ?? c.courseId })),
-      teachers: input.teachers.map((t) => ({ ...t, name: teacherNames.get(t.id) ?? t.id })),
-      rooms: input.rooms.map((r) => ({ ...r, name: roomNames.get(r.id) ?? r.id })),
-      sections,
+    const payload = buildPythonAdvisorProposalPayload(
+      proposal,
+      input,
+      resources,
       requirements,
-      assignments: proposal.assignments.map((a) => ({
-        id: a.sessionId,
-        sectionId: a.sectionId,
-        teacherId: a.teacherId,
-        roomId: a.roomId,
-        interval: { day: a.day, startMinute: a.startMinute, endMinute: a.endMinute },
-        ...(a.sessionType ? { sessionType: a.sessionType } : {}),
-      })),
-      pending: proposal.pending,
-      diagnostics: proposal.diagnostics,
-      ...(input.planningPolicy ? { planningPolicy: input.planningPolicy } : {}),
-      referenceTeachers: catalog.referenceTeachers ?? [],
-      referenceRooms: (catalog.referenceRooms ?? []).map(({ id, name, capacity, kind }) => ({ id, name, capacity, kind })),
-    }
+      catalog,
+      selectedRecommendationIds,
+    )
 
     try {
       const response = await fetchImpl(`${baseUrl}/v1/advisor`, {

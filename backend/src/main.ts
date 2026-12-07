@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core'
+import type { NestExpressApplication } from '@nestjs/platform-express'
 import { AppModule } from './app.module.js'
 import { LocalScenariosService } from './local-profile-dashboard/local-scenarios.service.js'
 import { buildBuiltInEnrollmentScenarioBundles } from './matricula-regular/enrollment-scenarios.js'
@@ -10,7 +11,8 @@ async function bootstrap() {
       throw new Error('SIMULATOR_INSECURE_COOKIE=1 is limited to non-production loopback public deployments')
     }
   }
-  const app = await NestFactory.create(AppModule)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule)
+  app.useBodyParser('json', { limit: '2mb' })
   if (process.env.SUM_LOCAL_SCENARIOS === '1') {
     app.get(LocalScenariosService).configure(buildBuiltInEnrollmentScenarioBundles())
   }

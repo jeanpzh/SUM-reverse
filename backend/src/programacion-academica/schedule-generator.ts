@@ -149,15 +149,24 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
     }
   }
 
-  // Pre-compute slots per (senior, duration) once.
   const slotsCache = new Map<string, SlotEntry[][]>()
-  const getSlotsByTimeRank = (senior: boolean, duration: number): SlotEntry[][] => {
-    const key = `${senior ? 1 : 0}:${duration}`
+  const getSlotsByTimeRank = (
+    senior: boolean,
+    duration: number,
+    wc?: GeneratorInput['courses'][number]['windowConstraint'],
+  ): SlotEntry[][] => {
+    const wcKey = wc
+      ? `${wc.allowedDays ? [...wc.allowedDays].sort((a, b) => a - b).join(',') : ''}|${wc.minStartMinute ?? ''}|${wc.maxEndMinute ?? ''}`
+      : ''
+    const key = `${senior ? 1 : 0}:${duration}:${wcKey}`
     const cached = slotsCache.get(key)
     if (cached) return cached
     const flat: SlotEntry[] = []
     for (const window of input.windows) {
+      if (wc?.allowedDays && !wc.allowedDays.includes(window.day)) continue
       for (let start = window.startMinute; start + duration <= window.endMinute; start += input.startStepMinutes) {
+        if (wc?.minStartMinute !== undefined && start < wc.minStartMinute) continue
+        if (wc?.maxEndMinute !== undefined && start + duration > wc.maxEndMinute) continue
         const timeRank = planningTimeRank(senior, start, window.day, input.planningPolicy, duration)
         if (timeRank !== null) flat.push({ day: window.day, start, timeRank })
       }
@@ -236,7 +245,7 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
       }
       const blocks = course.deliveryMode === 'split' ? sectionRows.map((item) => item.durationMinutes) : [minutes]
       const hasWindow = blocks.every((duration) => {
-        const buckets = getSlotsByTimeRank(senior, duration)
+        const buckets = getSlotsByTimeRank(senior, duration, course.windowConstraint)
         return buckets[0]!.length > 0 || buckets[1]!.length > 0 || buckets[2]!.length > 0
       })
       if (!hasWindow) exclude([section.id], 'NO_SCHEDULING_WINDOW', `${course.courseId}, sección ${section.id}: 0 franjas para bloques de ${blocks.join('/')} min`)
@@ -461,7 +470,7 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
     const hasPreferenceWindows = !isFirstFeasible && eligibleTeachers.some((teacher) => teacherPrefCalendars.has(teacher.id))
     const rankOrder = hasPolicy ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : hasPreferenceWindows ? [0, 1, 2] : [1]
     const duration = mode === 'continuous' ? blockDuration : first.durationMinutes
-    const slotsByTimeRank = getSlotsByTimeRank(senior, duration)
+    const slotsByTimeRank = getSlotsByTimeRank(senior, duration, course.windowConstraint)
     const excludedForSec = excludedRooms.get(first.sectionId)
     const peers = compatPeers.get(section.courseId)
     const hasCohort = hasPolicy && section.cycle !== undefined && section.ordinal !== undefined

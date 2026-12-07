@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { HttpException, Injectable } from '@nestjs/common'
-import { validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicCatalog, validateAcademicProposal, validateAcademicRequest, validateAcademicDemandRequest } from '../../../shared/programacion-academica-api.mjs'
-import type { AcademicAdjustment, AcademicAdvisorResponse, AcademicCatalog, AcademicProposal, AcademicRequest, AcademicInterval, AcademicPlanningResources, AcademicWorkspace, AcademicDemandEstimate } from '../../../shared/programacion-academica-api.mjs'
+import { validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAssistantRequest, validateAcademicCatalog, validateAcademicProposal, validateAcademicRequest, validateAcademicDemandRequest } from '../../../shared/programacion-academica-api.mjs'
+import type { AcademicAdjustment, AcademicAdvisorResponse, AcademicAssistantResponse, AcademicCatalog, AcademicProposal, AcademicRequest, AcademicInterval, AcademicPlanningResources, AcademicWorkspace, AcademicDemandEstimate } from '../../../shared/programacion-academica-api.mjs'
 import { createCoverageAuthority } from './session-coverage.js'
 import { generateAcademicSchedule } from './schedule-generator.js'
 import type { GeneratorInput, GeneratorDiagnostic, GeneratorResult, GeneratorSeed, RequiredSession } from './generator.types.js'
-import type { AcademicSchedule, TimeInterval } from './schedule.types.js'
+import type { AcademicAssignment, AcademicSchedule, TimeInterval } from './schedule.types.js'
 import { validateAcademicSchedule } from './schedule-validator.js'
 import { validateSectionDelivery } from './section-delivery.js'
 import { createDemoCatalog } from './demo-catalog.js'
@@ -14,6 +14,7 @@ import { createDemandSources } from './demand-fixtures.js'
 import { estimateAcademicDemand } from './demand-estimator.js'
 import { prepareGeneratorInput } from './generator-input.js'
 import { buildLocalDeterministicAdvisor, analyzeProposalAdvisor, trySolveWithPythonEngine } from './planning-engine.client.js'
+import { runAcademicAssistantTurn } from './assistant.client.js'
 import { THESIS_COURSE_IDS } from '../../../shared/academic-planning-policy.mjs'
 import { canonicalJson as canonicalize } from '../../../shared/validate.mjs'
 
@@ -97,6 +98,96 @@ export class DemoProposalService {
     return { request, resources, input, authority }
   }
 
+  private stripTransientHints(request: AcademicRequest): AcademicRequest {
+    const clean = structuredClone(request)
+    delete clean.existingAssignments
+    delete clean.preserveExistingAssignments
+    delete clean.priorityPreserveTeacherIds
+    return clean
+  }
+
+  private buildPreservationHints(
+    request: AcademicRequest,
+    input: GeneratorInput,
+  ): { existingAssignments: AcademicAssignment[]; priorityPreserveTeacherIds?: string[]; tsSeed?: GeneratorSeed } | undefined {
+    if (!request.preserveExistingAssignments || !request.existingAssignments?.length) return undefined
+    const prepared = prepareGeneratorInput(input)
+    const reqById = new Map(prepared.requirements.map((item) => [item.id, item]))
+    const sectionsById = new Map(prepared.schedule.sections.map((section) => [section.id, section]))
+    const reqsBySection = new Map<string, RequiredSession[]>()
+    for (const req of prepared.requirements) {
+      let list = reqsBySection.get(req.sectionId)
+      if (!list) { list = []; reqsBySection.set(req.sectionId, list) }
+      list.push(req)
+    }
+
+    const mapped: AcademicAssignment[] = request.existingAssignments.map((entry) => {
+      const req = reqById.get(entry.sessionId)
+      return {
+        id: entry.sessionId,
+        sectionId: entry.sectionId,
+        teacherId: entry.teacherId,
+        roomId: entry.roomId,
+        interval: {
+          day: entry.day as TimeInterval['day'],
+          startMinute: entry.startMinute,
+          endMinute: entry.endMinute,
+        },
+        ...(req?.type ? { sessionType: req.type } : {}),
+      }
+    })
+
+    const bySection = new Map<string, AcademicAssignment[]>()
+    for (const item of mapped) {
+      let list = bySection.get(item.sectionId)
+      if (!list) { list = []; bySection.set(item.sectionId, list) }
+      list.push(item)
+    }
+    const priorityTeachers = new Set(request.priorityPreserveTeacherIds ?? [])
+    const orderedSections = [...bySection.keys()].sort((left, right) => {
+      const lp = priorityTeachers.has(bySection.get(left)![0]!.teacherId) ? 0 : 1
+      const rp = priorityTeachers.has(bySection.get(right)![0]!.teacherId) ? 0 : 1
+      return lp - rp || left.localeCompare(right)
+    })
+    const fixedAssignments: AcademicAssignment[] = []
+    const hasPolicy = Boolean(input.planningPolicy)
+    for (const sectionId of orderedSections) {
+      const section = sectionsById.get(sectionId)
+      const sReqs = reqsBySection.get(sectionId)
+      const items = bySection.get(sectionId)!
+      if (!section || !sReqs || items.length !== sReqs.length) continue
+      const ids = new Set(items.map((item) => item.id))
+      if (ids.size !== sReqs.length || sReqs.some((req) => !ids.has(req.id))) continue
+      if (items.some((item) => {
+        const req = reqById.get(item.id)
+        if (!req || (item.interval.endMinute - item.interval.startMinute) !== req.durationMinutes) return true
+        if (!this.windowContains(input.windows, item.interval)) return true
+        const course = input.courses.find((c) => c.courseId === section.courseId)
+        if (request.planningPolicy && course && !this.isAllowedPlanningInterval(course.cycle ?? 0, item.interval, request.planningPolicy)) {
+          return true
+        }
+        return false
+      })) continue
+      const candidate = [...fixedAssignments, ...items]
+      const candidateSchedule: AcademicSchedule = { ...prepared.schedule, assignments: candidate }
+      const validation = validateAcademicSchedule(candidateSchedule, { planningPolicy: hasPolicy })
+      if (!validation.valid) continue
+      const delivery = validateSectionDelivery(candidateSchedule, prepared.requirements, prepared.input)
+      if (delivery.length) continue
+      fixedAssignments.push(...items)
+    }
+
+    return {
+      existingAssignments: mapped,
+      ...(request.priorityPreserveTeacherIds?.length
+        ? { priorityPreserveTeacherIds: [...request.priorityPreserveTeacherIds] }
+        : {}),
+      ...(fixedAssignments.length
+        ? { tsSeed: { fixedAssignments, excludedTeacherIds: [], sectionRoomExclusions: [] } }
+        : {}),
+    }
+  }
+
   private storeProposalResult(
     request: AcademicRequest,
     input: GeneratorInput,
@@ -104,11 +195,12 @@ export class DemoProposalService {
     authority: ReturnType<typeof createCoverageAuthority>,
     result: GeneratorResult,
   ): AcademicProposal {
-    const view = this.buildProposalView(request, input, resources, result, authority)
+    const cleanRequest = this.stripTransientHints(request)
+    const view = this.buildProposalView(cleanRequest, input, resources, result, authority)
     const retainedInput = structuredClone(input)
     const retainedView = structuredClone(view)
     this.proposals.set(view.proposalId, {
-      request: structuredClone(request),
+      request: cleanRequest,
       input: retainedInput,
       resources: structuredClone(resources),
       requirements: structuredClone(result.requirements),
@@ -121,14 +213,28 @@ export class DemoProposalService {
 
   createProposal(value: unknown): AcademicProposal {
     const { request, resources, input, authority } = this.validateAndPrepareProposalRequest(value)
-    const result = generateAcademicSchedule(input)
+    const hints = this.buildPreservationHints(request, input)
+    const result = generateAcademicSchedule(input, {}, hints?.tsSeed)
     return this.storeProposalResult(request, input, resources, authority, result)
   }
 
   async createProposalAsync(value: unknown): Promise<AcademicProposal> {
     const { request, resources, input, authority } = this.validateAndPrepareProposalRequest(value)
-    const pythonResult = await trySolveWithPythonEngine(input, this.catalog, resources)
-    const result = pythonResult ?? generateAcademicSchedule(input)
+    const hints = this.buildPreservationHints(request, input)
+    const pythonResult = await trySolveWithPythonEngine(
+      input,
+      this.catalog,
+      resources,
+      globalThis.fetch,
+      hints
+        ? {
+            existingAssignments: hints.existingAssignments,
+            preserveExistingAssignments: true,
+            ...(hints.priorityPreserveTeacherIds ? { priorityPreserveTeacherIds: hints.priorityPreserveTeacherIds } : {}),
+          }
+        : undefined,
+    )
+    const result = pythonResult ?? generateAcademicSchedule(input, {}, hints?.tsSeed)
     return this.storeProposalResult(request, input, resources, authority, result)
   }
 
@@ -151,6 +257,48 @@ export class DemoProposalService {
     }
     const result = await analyzeProposalAdvisor(retained.view, retained.input, retained.resources, retained.requirements, this.catalog, globalThis.fetch, value.selectedRecommendationIds)
     if ((retained.view.editVersion ?? 0) !== currentVersion) throw this.httpError(409, 'VERSION_MISMATCH', 'La propuesta cambió durante la simulación')
+    return result
+  }
+
+  async runAssistantTurn(value: unknown): Promise<AcademicAssistantResponse> {
+    try {
+      validateAcademicAssistantRequest(value)
+    } catch (error) {
+      throw this.httpError(400, 'INVALID_REQUEST', error instanceof Error ? error.message : 'Solicitud al asistente inválida')
+    }
+
+    if (!value.proposalId) {
+      return runAcademicAssistantTurn(value, null)
+    }
+
+    this.cleanExpired()
+    const retained = this.proposals.get(value.proposalId)
+    if (!retained) throw this.httpError(404, 'PROPOSAL_NOT_FOUND', 'No se encontró la propuesta o ya expiró')
+    const currentVersion = retained.view.editVersion ?? 0
+    if (value.expectedEditVersion !== currentVersion) {
+      throw this.httpError(409, 'VERSION_MISMATCH', `Versión vigente ${currentVersion}; se recibió ${value.expectedEditVersion}`)
+    }
+    if (value.reviewContext) {
+      const knownTeachers = new Set(retained.resources.teachers.map((t) => t.id))
+      if (
+        value.reviewContext.observations.some((obs) => !knownTeachers.has(obs.teacherId))
+        || value.reviewContext.conformingTeacherIds.some((id) => !knownTeachers.has(id))
+      ) {
+        throw this.httpError(400, 'INVALID_REQUEST', 'El contexto de revisión docente incluye docentes desconocidos en la propuesta')
+      }
+    }
+
+    const result = await runAcademicAssistantTurn(value, {
+      proposal: retained.view,
+      input: retained.input,
+      resources: retained.resources,
+      requirements: retained.requirements,
+      catalog: this.catalog,
+    })
+
+    if ((retained.view.editVersion ?? 0) !== currentVersion) {
+      throw this.httpError(409, 'VERSION_MISMATCH', 'La propuesta cambió durante el análisis del asistente')
+    }
     return result
   }
 
@@ -575,6 +723,7 @@ export class DemoProposalService {
           weeklySessions: structuredClone(pattern?.weeklySessions ?? course.weeklySessions),
           deliveryMode: demand.deliveryMode ?? 'continuous',
           ...(demand.sectionCapacities !== undefined ? { sectionCapacities: demand.sectionCapacities.map((override) => ({ ...override })) } : {}),
+          ...(demand.windowConstraint !== undefined ? { windowConstraint: structuredClone(demand.windowConstraint) } : {}),
         }
       }),
       teachers: resources.teachers.filter((teacher) => teacher.courseIds.length > 0)

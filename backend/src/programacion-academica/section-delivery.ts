@@ -10,6 +10,11 @@ export function validateSectionDelivery(
   input: Pick<GeneratorInput, 'courses'>,
 ): SectionDeliveryIssue[] {
   const modes = new Map(input.courses.map((course) => [course.courseId, course.deliveryMode ?? 'continuous']))
+  const windowConstraints = new Map(
+    input.courses
+      .filter((course) => course.windowConstraint !== undefined)
+      .map((course) => [course.courseId, course.windowConstraint!]),
+  )
   const assignments = new Map(schedule.assignments.map((assignment) => [assignment.id, assignment]))
   const reqsBySection = new Map<string, RequiredSession[]>()
   for (let i = 0; i < requirements.length; i++) {
@@ -25,17 +30,28 @@ export function validateSectionDelivery(
     if (!sectionReqs?.length) continue
     let teacherId: string | undefined
     let teacherMismatch = false
+    let windowMismatch = false
     let assignedCount = 0
+    const wc = windowConstraints.get(section.courseId)
     for (let i = 0; i < sectionReqs.length; i++) {
       const assignment = assignments.get(sectionReqs[i]!.id)
       if (!assignment) continue
       assignedCount++
       if (teacherId === undefined) teacherId = assignment.teacherId
       else if (teacherId !== assignment.teacherId) teacherMismatch = true
+      if (wc) {
+        if (wc.allowedDays && !wc.allowedDays.includes(assignment.interval.day)) windowMismatch = true
+        if (wc.minStartMinute !== undefined && assignment.interval.startMinute < wc.minStartMinute) windowMismatch = true
+        if (wc.maxEndMinute !== undefined && assignment.interval.endMinute > wc.maxEndMinute) windowMismatch = true
+      }
     }
     if (assignedCount === 0) continue
     if (teacherMismatch) {
       issues.push({ sectionId: section.id, message: 'Todas las sesiones de la sección deben tener un único docente responsable' })
+      continue
+    }
+    if (windowMismatch) {
+      issues.push({ sectionId: section.id, message: 'La sesión queda fuera de la franja horaria restringida para el curso' })
       continue
     }
     if (modes.get(section.courseId) !== 'continuous') continue
