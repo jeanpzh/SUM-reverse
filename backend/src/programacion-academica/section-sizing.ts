@@ -1,4 +1,19 @@
+import {
+  DEFAULT_SECTION_OPENING_RULES,
+  calculateOpenedSections,
+  resolveCourseTargetCapacity,
+  validateSectionOpeningRules,
+} from '../../../shared/academic-planning-policy.mjs'
+import type { SectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
 import type { CourseDemand, SectionEstimate } from './programacion-academica.types.js'
+
+export {
+  DEFAULT_SECTION_OPENING_RULES,
+  calculateOpenedSections,
+  resolveCourseTargetCapacity,
+  validateSectionOpeningRules,
+}
+export type { SectionOpeningRules }
 
 /** Validates plain input without coercion, defaults or unknown fields. */
 export function validateCourseDemand(value: unknown): asserts value is CourseDemand {
@@ -39,5 +54,33 @@ export function calculateRequiredSections(input: unknown): SectionEstimate {
     estimatedDemand: input.estimatedDemand,
     targetCapacity: input.targetCapacity,
     requiredSections: Math.ceil(input.estimatedDemand / input.targetCapacity),
+  }
+}
+
+/**
+ * Estimates sections using configurable section-opening rules (thesis vs standard capacity,
+ * minimum 1 section for positive demand) without silent fallbacks.
+ */
+export function calculateRequiredSectionsWithRules(
+  input: { courseId: string; estimatedDemand: number; targetCapacity?: number },
+  rules: SectionOpeningRules = DEFAULT_SECTION_OPENING_RULES,
+): SectionEstimate {
+  validateSectionOpeningRules(rules)
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new TypeError('demanda: se esperaba un objeto plano')
+  }
+  const targetCapacity = input.targetCapacity !== undefined
+    ? input.targetCapacity
+    : resolveCourseTargetCapacity(input.courseId, rules)
+  validateCourseDemand({
+    courseId: input.courseId,
+    estimatedDemand: input.estimatedDemand,
+    targetCapacity,
+  })
+  return {
+    courseId: input.courseId,
+    estimatedDemand: input.estimatedDemand,
+    targetCapacity,
+    requiredSections: calculateOpenedSections(input.estimatedDemand, targetCapacity, rules),
   }
 }

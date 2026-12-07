@@ -188,6 +188,9 @@ from `advisor_agent` remains compatible. An absent `SUM_LLM_PROVIDER` now
 selects Bedrock Converse, including IAM role environments without static keys.
 An explicitly empty value or `disabled` disables chat. `bedrock` remains an
 alias, `SUM_BEDROCK_MODEL` remains a fallback alias for `SUM_LLM_MODEL`.
+The [Compose distribution](../docs/deployment/planning.md) sets
+`SUM_LLM_PROVIDER=disabled` by default and mounts Bedrock credentials for the
+opt-in chat and semantic retrieval configurations.
 There is no implicit provider substitution. Defaults retain the documented
 `us.amazon.nova-lite-v1:0` profile and `us-east-1`; its US cross-region routing
 must suit the operator's runtime policy. OpenAI's historical compatible-endpoint

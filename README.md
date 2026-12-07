@@ -9,17 +9,16 @@ Ese modo los carga directamente, sin generar fixtures derivados.
 
 ## Programación académica con asistente
 
-Configura `AWS_BEARER_TOKEN_BEDROCK` en tu terminal y ejecuta:
+El asistente funciona en modo determinista por defecto. Desde la raíz, ejecuta:
 
 ```sh
 docker compose -f compose.planning.yaml up --build -d --wait
 ```
 
 Abre http://localhost:5180/local/programacion-academica.
-[Guía de instalación, clave y actualización](docs/deployment/planning.md).
 Incluye web, API, motor Python y borradores persistentes con datos sintéticos.
-La guía incluye la variante con embeddings Bedrock y pgvector; la ingesta es
-explícita y utiliza la misma API key.
+Consulta cómo activar el chat con Bedrock y la ingesta explícita de embeddings
+con pgvector en la [guía de instalación](docs/deployment/planning.md).
 
 ## Simulador PostgreSQL y Grafana: un comando
 

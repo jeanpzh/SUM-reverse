@@ -1,0 +1,203 @@
+{
+  "source": "Dedicated stack: built-in entirely synthetic academic seed, fresh /tmp draft store, extractive local normative corpus, disabled LLM",
+  "commitSha": "b62f94316abec053f41d74a6b99eb1d9edadb9c2",
+  "trackedTreeClean": true,
+  "base": "http://127.0.0.1:5646",
+  "results": [
+    {
+      "id": "light-default-catalog-checklist-and-header",
+      "passed": true
+    },
+    {
+      "id": "theme-dark-and-light-persist",
+      "passed": true
+    },
+    {
+      "id": "synthetic-environment-badge-follows-catalog-provenance",
+      "passed": true
+    },
+    {
+      "id": "observed-offer-courses-and-preparation-table-layout",
+      "passed": true
+    },
+    {
+      "id": "row-a-generation-and-result-facts",
+      "passed": true
+    },
+    {
+      "id": "table-week-filters-selection-and-section-detail",
+      "passed": true
+    },
+    {
+      "id": "assistant-overlay-preserves-workspace-width-across-breakpoints",
+      "passed": true
+    },
+    {
+      "id": "sidebar-collapse-and-mobile-keyboard-menu",
+      "passed": true
+    },
+    {
+      "id": "all-six-views-no-document-overflow",
+      "passed": true
+    },
+    {
+      "id": "no-browser-exceptions-or-external-requests",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "external": [],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/catalogo"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local/programacion-academica/v1/propuestas"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/programacion-academica/v1/publicaciones"
+    }
+  ],
+  "responses": [
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/catalogo",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/propuestas",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    },
+    {
+      "path": "/api/local/programacion-academica/v1/publicaciones",
+      "status": 200
+    }
+  ],
+  "savedDraftId": null
+}

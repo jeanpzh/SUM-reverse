@@ -40,12 +40,13 @@ import type {
   AcademicTeacherReview, AcademicWorkspace,
 } from '../../../shared/programacion-academica-api.mjs'
 import {
+  OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
   PLANNING_LIMITS, academicPlanningErrorMessage, academicSectionCoverage, adjustAcademicProposal, aggregateAcademicBlocks, approveAcademicDraft,
   buildAcademicPlanningRequest, createAcademicPlanningDefaults, createAcademicProposal, estimateAcademicDemand,
   fetchAcademicCatalog, fetchAcademicDrafts, forkAcademicDraft, publishAcademicDraft, respondAcademicTeacherReview,
   resumeAcademicDraft, saveAcademicDraft, submitAcademicTeacherReview, syntheticTeachingMetadata,
 } from './academicScheduling.ts'
-import type { PlanningPeriod, PlanningPolicy } from './academicScheduling.ts'
+import type { PlanningPeriod, PlanningPolicy, ResolvedAggregateCourseDemand } from './academicScheduling.ts'
 
 export type PlanningStageId = 'preparacion' | 'horario' | 'revision' | 'aprobacion'
 export type PlanningPreparationView = 'resumen' | 'cursos' | 'recursos'
@@ -101,6 +102,7 @@ export interface PlanningSessionState {
   selectedCourses: string[]
   demands: Record<string, string>
   capacities: Record<string, string>
+  demandDefaultsMeta: Record<string, ResolvedAggregateCourseDemand>
   patterns: Record<string, string>
   deliveryModes: Record<string, 'continuous' | 'split'>
   courseWindowConstraints: Record<string, AcademicCourseWindowConstraint>
@@ -127,8 +129,8 @@ export interface PlanningSessionState {
 export function initialPlanningSessionState(): PlanningSessionState {
   return {
     catalog: null, period: '2027-I', policy: null, allocationPolicy: 'preferences', selectedCourses: [],
-    demands: {}, capacities: {}, patterns: {}, deliveryModes: {}, courseWindowConstraints: {}, resources: { teachers: [], rooms: [] },
-    demandSourceId: 'existing-regular-v1', demandEstimate: null, demandBaseRequest: null,
+    demands: {}, capacities: {}, demandDefaultsMeta: {}, patterns: {}, deliveryModes: {}, courseWindowConstraints: {}, resources: { teachers: [], rooms: [] },
+    demandSourceId: OBSERVED_AGGREGATE_2026_2_SOURCE_ID, demandEstimate: null, demandBaseRequest: null,
     proposal: null, advisorOutcome: null, proposalResources: null, editingBlock: null,
     draft: { id: null, version: null, title: 'Propuesta SISTEMAS 2027-I', state: 'draft', savedState: 'draft', review: undefined },
     draftList: null, dirty: false, message: null,
@@ -272,9 +274,13 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
       if (!state.hydratedFromDraft) {
         const defaults = createAcademicPlanningDefaults(catalog, '2027-I')
         next = { ...next, demands: defaults.demands, capacities: defaults.capacities,
+          demandDefaultsMeta: defaults.demandMeta,
           patterns: Object.fromEntries(catalog.courses.flatMap((course) => course.planningPatterns?.length
             ? [[course.courseId, course.planningPatterns[0].id]] : [])),
-          selectedCourses: [], resources: defaults.resources, policy: defaults.planningPolicy }
+          selectedCourses: defaults.observedOfferCourseIds, resources: defaults.resources, policy: defaults.planningPolicy }
+      } else {
+        const defaults = createAcademicPlanningDefaults(catalog, state.period)
+        next = { ...next, demandDefaultsMeta: defaults.demandMeta }
       }
       next = invalidateDemand(next, false)
       return { ...next, busy: { ...next.busy, catalog: false } }
@@ -422,7 +428,7 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
       const defaults = createAcademicPlanningDefaults(state.catalog, event.period)
       const next = markDirty(invalidateProposal(invalidateDemand(state)), true)
       return { ...next, period: event.period, policy: { ...(state.policy ?? defaults.planningPolicy), period: event.period },
-        demands: defaults.demands, capacities: defaults.capacities, courseWindowConstraints: {} }
+        demands: defaults.demands, capacities: defaults.capacities, demandDefaultsMeta: defaults.demandMeta, courseWindowConstraints: {} }
     }
     case 'setTitle':
       return { ...markDirty(state), draft: { ...state.draft, title: event.title } }
@@ -604,7 +610,7 @@ export function invalidPlanningCourses(state: PlanningSessionState): string[] {
     const value = state.demands[course.courseId]
     const capacity = state.capacities[course.courseId]
     const patternIds = course.planningPatterns?.map((pattern) => pattern.id) ?? []
-    return !(value !== undefined && value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0
+    return !(value !== undefined && value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) > 0
       && capacity !== undefined && capacity.trim() !== '' && Number.isSafeInteger(Number(capacity)) && Number(capacity) > 0
       && (!patternIds.length || patternIds.includes(state.patterns[course.courseId])))
   }).map((course) => course.courseId)

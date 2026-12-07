@@ -40,13 +40,15 @@ export function subtractAcademicIntervals(availability: readonly AcademicInterva
 export function mergeCourseWindowConstraint(previous: AcademicCourseWindowConstraint | undefined, patch: AcademicCourseWindowConstraint): AcademicCourseWindowConstraint
 export function validateCourseWindowConstraint(value: unknown, path?: string): asserts value is AcademicCourseWindowConstraint
 export type AcademicWeeklySession = { id: string; durationMinutes: number; type?: string }
+export type AcademicCohortScope = { schoolId: string; planId: string } | { schoolId?: never; planId?: never }
+export function readAcademicCohortScope(value: { schoolId?: unknown; planId?: unknown }, path: string): AcademicCohortScope
 export type AcademicHistory = { sections: Array<{ sectionId: string; capacity: number; sessions: Array<AcademicInterval & { room: string; teacherId: string; teacherName?: string; type: string }> }> }
 export type AcademicCatalog = {
   revision: string
-  source?: { kind: string; reference: string; sourcePeriod: string; planningPeriod: string; assumptions: string }
+  source?: { kind: string; reference: string; sourcePeriod: string; planningPeriod: string; assumptions: string; synthetic?: boolean }
   referenceTeachers?: Array<{ id: string; name: string; courseIds: string[] }>
   referenceRooms?: Array<{ id: string; name: string; capacity: number; kind: 'classroom' | 'laboratory'; pavilion: 'AP' | 'NP' }>
-  courses: Array<{ courseId: string; name: string; estimatedDemand: number; targetCapacity: number; weeklySessions: AcademicWeeklySession[]; cycle?: number; credits?: number; history?: AcademicHistory; planningPatterns?: Array<{ id: string; label: string; weeklySessions: AcademicWeeklySession[] }> }>
+  courses: Array<AcademicCohortScope & { courseId: string; name: string; estimatedDemand: number; targetCapacity: number; weeklySessions: AcademicWeeklySession[]; cycle?: number; credits?: number; history?: AcademicHistory; planningPatterns?: Array<{ id: string; label: string; weeklySessions: AcademicWeeklySession[] }> }>
   teachers: AcademicTeacherResource[]
   rooms: AcademicRoomResource[]
   windows: AcademicInterval[]
@@ -61,7 +63,7 @@ export type AcademicProposal = {
   createdAt: string
   expiresAt: string
   status: 'complete' | 'impossible' | 'search-limit' | 'invalid-input'
-  sections: Array<{ sectionId: string; courseId: string; courseName: string; capacity: number; deliveryMode?: 'continuous' | 'split' }>
+  sections: Array<AcademicCohortScope & { sectionId: string; courseId: string; courseName: string; capacity: number; deliveryMode?: 'continuous' | 'split' }>
   assignments: Array<AcademicInterval & { sessionId: string; sectionId: string; courseId: string; courseName: string; teacherId: string; teacherName: string; roomId: string; roomName: string; sessionType?: string }>
   pending: Array<{ sessionId: string; sectionId: string; courseId: string; durationMinutes: number }>
   diagnostics: Array<{ code: string; message: string; sessionIds: string[] }>
@@ -75,10 +77,12 @@ export function validateAcademicCatalog(value: unknown): asserts value is Academ
 export function validateAcademicProposal(value: unknown): asserts value is AcademicProposal
 export type AcademicAdjustment = { expectedVersion: number; sectionId: string; sessionIds: string[]; teacherId: string; day: number; startMinute: number; roomIds: string[] }
 export function validateAcademicAdjustment(value: unknown): asserts value is AcademicAdjustment
-export type AcademicDemandSourceId = 'existing-regular-v1' | 'independent-120-v1'
+export type AcademicDemandSourceId = 'existing-regular-v1' | 'independent-120-v1' | 'observed-aggregate-2026-2'
+export type AcademicDemandEstimationBasis = 'course-history' | 'cycle-average-fallback' | 'no-observed-offer'
 export type AcademicDemandRequest = { revision: string; sourceId: AcademicDemandSourceId; targetPeriod: '2027-I'; courses: Array<{ courseId: string; targetCapacity: number }> }
-export type AcademicDemandSource = { id: AcademicDemandSourceId; label: string; revision: string; kind: 'synthetic'; targetPeriod: '2027-I'; cutoffPeriod: '2026-1'; schoolId: 'SISTEMAS'; planId: 'SYN-SIS-PLAN'; populationSize: number; recordCount: number; duplicateRecords: number; reference: string; limitations: string[] }
-export type AcademicDemandEstimate = { revision: string; source: AcademicDemandSource; rows: Array<{ courseId: string; eligible: number; retakeEligible: number; nonEligible: number; insufficient: number; baseDemand: number; targetCapacity: number; suggestedSections: number; reasons: Array<{ category: 'non-eligible' | 'insufficient'; code: string; message: string; count: number }> }> }
+export type AcademicDemandSource = { id: AcademicDemandSourceId; label: string; revision: string; kind: 'synthetic'; evidenceClass?: 'observed' | 'local-only'; targetPeriod: '2027-I'; cutoffPeriod: '2026-1' | '2026-2'; schoolId: 'SISTEMAS'; planId: 'SYN-SIS-PLAN' | 'PLAN-2018'; populationSize: number; recordCount: number; duplicateRecords: number; reference: string; limitations: string[] }
+export type AcademicDemandEstimateRow = { courseId: string; eligible: number; retakeEligible: number; nonEligible: number; insufficient: number; baseDemand: number; targetCapacity: number; suggestedSections: number; reasons: Array<{ category: 'non-eligible' | 'insufficient'; code: string; message: string; count: number }>; estimationBasis?: AcademicDemandEstimationBasis; isFallback?: boolean; observedSections?: number | null; observedTotalCap?: number | null; notice?: string | null }
+export type AcademicDemandEstimate = { revision: string; source: AcademicDemandSource; rows: AcademicDemandEstimateRow[] }
 export function validateAcademicDemandRequest(value: unknown): asserts value is AcademicDemandRequest
 export function validateAcademicDemandEstimate(value: unknown): asserts value is AcademicDemandEstimate
 export type AcademicDraftState = 'draft' | 'ready-for-review' | 'in-review' | 'ready-for-approval' | 'approved' | 'published'

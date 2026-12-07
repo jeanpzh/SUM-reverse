@@ -2,11 +2,13 @@ import { SidebarTrigger } from '../components/ui/Sidebar'
 import type { ReactNode } from 'react'
 import { PageTitle } from '../components/Common'
 import { Button } from '../components/ui/Button'
-import { HelpCircle, Save, MessageSquare } from 'lucide-react'
+import { Badge } from '../components/ui/Badge'
+import { FlaskConical, HelpCircle, Save, MessageSquare } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/Tooltip'
 
 export interface PlanningScopeHeaderProps {
   title: string
+  synthetic: boolean
   proposalControls?: ReactNode
   nextAction?: ReactNode
   tertiaryAction?: ReactNode
@@ -28,6 +30,7 @@ export interface PlanningScopeHeaderProps {
 
 export function PlanningScopeHeader({
   title,
+  synthetic,
   proposalControls,
   nextAction,
   tertiaryAction,
@@ -108,6 +111,10 @@ export function PlanningScopeHeader({
         {proposalControls}
         <span className="planning-scope-header__divider" aria-hidden="true" />
         <span className="planning-scope-header__scope">{school} · {period}</span>
+        {synthetic && <Badge variant="warning" className="gap-1">
+          <FlaskConical className="size-3" aria-hidden="true" />
+          Entorno sintético
+        </Badge>}
         <span className="planning-scope-header__draft-state" role="status"
           data-draft-state={draftState} data-dirty={workspaceDirty || undefined}>
           <span className="planning-scope-header__status-dot" aria-hidden="true" />

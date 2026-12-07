@@ -35,6 +35,32 @@ describe('PA-DEMO-1 synthetic academic demand HTTP API', () => {
     const regular = await supertest(app.getHttpServer()).post(demandPath).send({ ...validRequest(), sourceId: 'existing-regular-v1' }).expect(200)
     expect(regular.body.source.populationSize).toBe(2)
     expect(JSON.stringify(regular.body)).not.toMatch(/SYN-SIS-[AB]|actorId|studentName|attempts|students/i)
+
+    const aggregate = await supertest(app.getHttpServer()).post(demandPath).send({
+      revision: 'PA-DEMO-1',
+      sourceId: 'observed-aggregate-2026-2',
+      targetPeriod: '2027-I',
+      courses: [
+        { courseId: '20118101', targetCapacity: 15 },
+        { courseId: '20118104', targetCapacity: 45 },
+        { courseId: 'INO104', targetCapacity: 45 },
+      ],
+    }).expect(200)
+    expect(aggregate.body.source).toMatchObject({
+      id: 'observed-aggregate-2026-2',
+      kind: 'synthetic',
+      evidenceClass: 'observed',
+      cutoffPeriod: '2026-2',
+      planId: 'PLAN-2018',
+      populationSize: 0,
+      recordCount: 1320,
+      duplicateRecords: 0,
+    })
+    expect(aggregate.body.rows).toEqual([
+      expect.objectContaining({ courseId: '20118101', baseDemand: 126, targetCapacity: 15, suggestedSections: 9, estimationBasis: 'course-history', isFallback: false }),
+      expect.objectContaining({ courseId: '20118104', baseDemand: 106, targetCapacity: 45, suggestedSections: 3, estimationBasis: 'course-history', isFallback: false }),
+      expect.objectContaining({ courseId: 'INO104', baseDemand: 0, targetCapacity: 45, suggestedSections: 0, estimationBasis: 'no-observed-offer', isFallback: false, notice: 'Sin oferta observada en 2026-2 (plan 2018)' }),
+    ])
   })
 
   it('rejects unknown courses and malformed requests, and reports stale revisions', async () => {

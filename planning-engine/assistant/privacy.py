@@ -46,6 +46,31 @@ _ALIAS_RE = re.compile(r"DOCENTE_\d{3,}")
 _AMBIGUOUS_RE = re.compile(r"DOCENTE_AMBIGUO_\d+")
 _WORD_RE = re.compile(r"\w+")
 _GAP_RE = re.compile(r"^[\s.,]*$")
+# Free-text contact data (R06/R19): redacted before any text can leave the engine.
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE_RE = re.compile(r"(?<![\w+])(?:\+?51[\s-]?)?9\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\w)")
+_DNI_RE = re.compile(r"(?<![\w-])\d{8}(?![\w-])")
+REDACTED_EMAIL = "[CORREO]"
+REDACTED_PHONE = "[TELEFONO]"
+REDACTED_DNI = "[DNI]"
+_HEALTH_DISCLOSURE_RE = re.compile(
+    r"\b(?:diagn[oó]stico m[eé]dico|condici[oó]n m[eé]dica|motivo de salud)[ \t]*:[ \t]*[^,;.!?\n]+"
+    r"|\bdiagnosticad[oa]s?[ \t]+con[ \t]+[^,;.!?\n]+",
+    re.IGNORECASE,
+)
+REDACTED_HEALTH = "[SALUD]"
+
+
+def redact_contact_pii(text: str, known_codes: frozenset[str] = frozenset()) -> str:
+    """Replace e-mail addresses, Peruvian mobile numbers and 8-digit DNI with fixed markers.
+
+    ``known_codes`` holds 8-digit catalogue codes (course/section ids) that must survive.
+    """
+    if not text:
+        return text
+    text = _EMAIL_RE.sub(REDACTED_EMAIL, text)
+    text = _PHONE_RE.sub(REDACTED_PHONE, text)
+    return _DNI_RE.sub(lambda m: m.group(0) if m.group(0) in known_codes else REDACTED_DNI, text)
 
 
 def fold(text: str) -> str:
@@ -70,8 +95,17 @@ def teacher_name_map(proposal: AdvisorAnalyzeRequest | None) -> dict[str, str]:
 class AssistantPrivacyGate:
     """Implements contracts.PrivacyGate plus ambiguity helpers used by the entity tools."""
 
-    def __init__(self, teacher_names: dict[str, str], extra_safe_words: set[str] | None = None) -> None:
+    def __init__(
+        self,
+        teacher_names: dict[str, str],
+        extra_safe_words: set[str] | None = None,
+        known_codes: set[str] | None = None,
+        *,
+        redact_health: bool = True,
+    ) -> None:
         self.codec = AdvisorPrivacyCodec(teacher_names)
+        self._known_codes = frozenset(known_codes or ())
+        self._redact_health = redact_health
         self._id_to_alias: dict[str, str] = {}
         self._alias_to_id: dict[str, str] = {}
         for idx, t_id in enumerate(sorted(teacher_names), start=1):
@@ -191,13 +225,19 @@ class AssistantPrivacyGate:
         result = narrowed or set.union(*per_token)
         return sorted(result)
 
+    def sanitize_text(self, text: str) -> str:
+        """Redact contact data and explicit health disclosures before exact name lookup."""
+        if self._redact_health:
+            text = _HEALTH_DISCLOSURE_RE.sub(REDACTED_HEALTH, text)
+        return redact_contact_pii(self.codec.sanitize_text(text), self._known_codes)
+
     def pseudonymize_text(self, text: str) -> str:
         if not text:
             return text
         cached = self._text_cache.get(text)
         if cached is not None:
             return cached
-        base = self.codec.sanitize_text(text)
+        base = self.sanitize_text(text)
         matches = list(_WORD_RE.finditer(base))
         folded = [fold(m.group()) for m in matches]
         replace: list[str | None] = [None] * len(matches)
@@ -321,12 +361,12 @@ class AssistantPrivacyGate:
         return value
 
     def sanitize(self, value: Any) -> Any:
-        """Deep exact pseudonymization (ids + full names) of tool results; _fast_sanitize_value semantics."""
+        """Deep exact pseudonymization and free-text redaction of tool results."""
         if isinstance(value, BaseModel):
             value = value.model_dump(mode="json")
         elif isinstance(value, tuple):
             value = list(value)
-        return _fast_sanitize_value(self.codec, value)
+        return _fast_sanitize_value(self, value)
 
     def rehydrate_text(self, text: str) -> str:
         if not text:
@@ -347,13 +387,17 @@ class AssistantPrivacyGate:
         return out
 
 
-def build_privacy_gate(proposal: AdvisorAnalyzeRequest | None) -> AssistantPrivacyGate:
+def build_privacy_gate(proposal: AdvisorAnalyzeRequest | None, *, redact_health: bool = True) -> AssistantPrivacyGate:
     safe: set[str] = set()
+    codes: set[str] = set()
     if proposal is not None:
+        for ident in [*(c.courseId for c in proposal.courses),
+                      *(row.id for row in [*proposal.sections, *proposal.requirements, *proposal.rooms, *proposal.referenceRooms])]:
+            codes.update(_DNI_RE.findall(ident or ""))
         for course in proposal.courses:
             safe.update(t for t in _WORD_RE.findall(fold(course.name or "")) if len(t) >= 3)
         for room in [*proposal.rooms, *proposal.referenceRooms]:
             safe.update(t for t in _WORD_RE.findall(fold(room.name or "")) if len(t) >= 3)
         surnames = {tok for name in teacher_name_map(proposal).values() for tok in _name_tokens(name)}
         safe -= surnames
-    return AssistantPrivacyGate(teacher_name_map(proposal), safe)
+    return AssistantPrivacyGate(teacher_name_map(proposal), safe, codes, redact_health=redact_health)

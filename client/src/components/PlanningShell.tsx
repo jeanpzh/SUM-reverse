@@ -135,11 +135,6 @@ function PlanningSidebar({ stage, vista }: { stage: PlanningStage; vista: Planni
         </nav>
       </SidebarContent>
       <SidebarFooter>
-        <p className="planning-sidebar__provenance group-data-[collapsible=icon]:hidden"
-          title="Datos sintéticos. Prototipo local; no es una pantalla oficial SUM.">
-          <span aria-hidden="true">Datos sintéticos · prototipo local</span>
-          <span className="sr-only">Datos sintéticos. Prototipo local; no es una pantalla oficial SUM.</span>
-        </p>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild tooltip="Módulos">

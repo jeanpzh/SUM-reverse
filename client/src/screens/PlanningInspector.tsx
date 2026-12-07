@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetTitle } from '../components/ui/Sheet'
 import {
   academicSectionLabel,
   aggregateAcademicBlocks,
+  explainPendingSections,
   formatAcademicDuration,
   formatAcademicMinute,
 } from '../data/academicScheduling'
@@ -56,6 +57,7 @@ export function PlanningInspector({
   onChangeEditingBlock,
 }: PlanningInspectorProps) {
   const blocks = useMemo(() => aggregateAcademicBlocks(proposal), [proposal])
+  const pendingExplanations = useMemo(() => explainPendingSections(proposal), [proposal])
 
   if (!sectionId) return null
 
@@ -64,6 +66,8 @@ export function PlanningInspector({
 
   const sectionBlocks = blocks.filter((b) => b.sectionId === sectionId)
   const pendingComponents = proposal.pending.filter((p) => p.sectionId === sectionId)
+  const pendingCauses = pendingExplanations.get(sectionId) ?? []
+  const possibleAdjustments = [...new Set(pendingCauses.flatMap(({ possibleAdjustment }) => possibleAdjustment ? [possibleAdjustment] : []))]
   const isEditing = editingBlock !== null && editingBlock.sectionId === sectionId
 
   const activeBlock = isEditing
@@ -329,36 +333,33 @@ export function PlanningInspector({
                     {pendingComponents.length} {pendingComponents.length === 1 ? 'componente pendiente' : 'componentes pendientes'}
                   </Badge>
                 </div>
-                <p className="planning-inspector__explanation">
-                  {proposal.status === 'search-limit'
-                    ? 'La búsqueda alcanzó su límite. No prueba que no exista solución.'
-                    : 'Sin solución completa en el dominio configurado.'}
-                </p>
+                {proposal.status === 'search-limit' && (
+                  <p className="planning-inspector__explanation">
+                    La búsqueda alcanzó su límite. Todavía puede existir una solución.
+                  </p>
+                )}
                 <ul className="planning-inspector__pending-list">
                   {pendingComponents.map((p, index) => {
-                    const sessionDef = coursePattern?.weeklySessions[index] ?? course?.weeklySessions[index]
-                    const rawType = sessionDef?.type?.trim() ?? ''
-                    const typeMap: Record<string, string> = {
-                      t: 'Teoría',
-                      teoria: 'Teoría',
-                      teoría: 'Teoría',
-                      p: 'Práctica',
-                      practica: 'Práctica',
-                      práctica: 'Práctica',
-                      l: 'Laboratorio',
-                      lab: 'Laboratorio',
-                      laboratorio: 'Laboratorio',
-                    }
-                    const typeLabel = rawType
-                      ? (typeMap[rawType.toLowerCase()] ?? (rawType.charAt(0).toUpperCase() + rawType.slice(1)))
-                      : `Componente ${index + 1}`
+                    const causeLabels = [...new Set(pendingCauses
+                      .filter(({ sessionIds }) => sessionIds.includes(p.sessionId))
+                      .map(({ label }) => label))]
                     return (
                       <li key={p.sessionId}>
-                        <strong>{typeLabel}</strong> · {formatAcademicDuration(p.durationMinutes)}
+                        <strong>Componente {index + 1}</strong> · {formatAcademicDuration(p.durationMinutes)}
+                        {causeLabels.length > 0 && <div>{causeLabels.join(' · ')}</div>}
                       </li>
                     )
                   })}
                 </ul>
+
+                {possibleAdjustments.length > 0 && (
+                  <>
+                    <h3 className="planning-inspector__section-title">Opciones para evaluar</h3>
+                    <ul className="planning-inspector__constraints-list">
+                      {possibleAdjustments.map((option) => <li key={option}>{option}</li>)}
+                    </ul>
+                  </>
+                )}
 
                 <h3 className="planning-inspector__section-title">Restricciones de planificación</h3>
                 <ul className="planning-inspector__constraints-list">
@@ -382,9 +383,11 @@ export function PlanningInspector({
                     <p className="planning-inspector__avail-summary">
                       {formatAvailabilitySummary(eligibleTeachers[0].availability)} · Disponible
                     </p>
-                    <p className="planning-inspector__avail-note">
-                      No se asignó docente para esta sección pendiente.
-                    </p>
+                    {sectionBlocks.length === 0 && (
+                      <p className="planning-inspector__avail-note">
+                        No se asignó docente para esta sección pendiente.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

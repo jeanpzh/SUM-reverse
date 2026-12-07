@@ -13,8 +13,8 @@ import type { PlanningBlock, PlanningSessionClient, PlanningSessionState } from 
 const catalog = {
   revision: ACADEMIC_REVISION,
   courses: [
-    { courseId: 'CS101', name: 'Curso sintético', estimatedDemand: 18, targetCapacity: 20, weeklySessions: [{ id: 'CS101-L1', durationMinutes: 90 }] },
-    { courseId: 'CS102', name: 'Curso sintético 2', estimatedDemand: 12, targetCapacity: 20, weeklySessions: [{ id: 'CS102-L1', durationMinutes: 90 }] },
+    { courseId: 'CS101', name: 'Curso sintético', cycle: 1, estimatedDemand: 18, targetCapacity: 20, weeklySessions: [{ id: 'CS101-L1', durationMinutes: 90 }] },
+    { courseId: 'CS102', name: 'Curso sintético 2', cycle: 2, estimatedDemand: 12, targetCapacity: 20, weeklySessions: [{ id: 'CS102-L1', durationMinutes: 90 }] },
   ],
   teachers: [{ id: 'T1', name: 'Docente sintético', courseIds: ['CS101'], maxWeeklyMinutes: 180, availability: [{ day: 1, startMinute: 480, endMinute: 660 }] }],
   rooms: [{ id: 'R1', name: 'Aula sintética', capacity: 20, availability: [{ day: 1, startMinute: 480, endMinute: 660 }] }],
@@ -93,9 +93,35 @@ test('catalog load applies period defaults without marking the workspace dirty',
   assert.equal(state.catalog, catalog)
   assert.equal(state.busy.catalog, false)
   assert.equal(state.dirty, false)
+  assert.equal(state.demandSourceId, 'observed-aggregate-2026-2')
   assert.equal(state.capacities.CS101, '45')
   assert.equal(state.resources.teachers.length, 1)
   assert.deepEqual(state.selectedCourses, [])
+})
+
+test('catalog load preselects only courses with observed 2026-2 demand and flags a selected zero-demand course', async () => {
+  // Synthetic course shells reusing public catalog course codes; demand comes from the committed aggregate.
+  const observedCatalog = { ...catalog, courses: [
+    { ...catalog.courses[0], courseId: '20118104', cycle: 10 },
+    { ...catalog.courses[0], courseId: 'INO104', cycle: 1 },
+    { ...catalog.courses[1], courseId: 'CS102', cycle: 2 },
+  ] } as AcademicCatalog
+  const { session } = await loadedSession({ fetchCatalog: async () => observedCatalog })
+  const state = session.getState()
+  assert.deepEqual(state.selectedCourses, ['20118104'])
+  assert.equal(state.dirty, false)
+  assert.equal(derivePlanningPrimaryAction(state, 'preparacion')?.id, 'generate')
+
+  session.commands.edit({ type: 'toggleCourse', courseId: 'INO104', checked: true })
+  const withZero = session.getState()
+  assert.equal(withZero.demands.INO104, '0')
+  assert.deepEqual(derivePlanningView(withZero).invalidCourses, ['INO104'])
+  assert.equal(derivePlanningView(withZero).offerValid, false)
+  assert.deepEqual(derivePlanningPrimaryAction(withZero, 'preparacion'), { id: 'review-offer', label: 'Revisar oferta (1)', count: 1 })
+
+  session.commands.edit({ type: 'updateDemand', courseId: 'INO104', value: '20' })
+  assert.deepEqual(derivePlanningView(session.getState()).invalidCourses, [])
+  assert.equal(derivePlanningPrimaryAction(session.getState(), 'preparacion')?.id, 'generate')
 })
 
 test('cancelled catalog request cannot finish the next catalog load', async () => {

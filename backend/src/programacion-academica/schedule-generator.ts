@@ -1,5 +1,5 @@
 import { compareIds, prepareGeneratorInput } from './generator-input.js'
-import { calendarCovers, indexAvailability, validateAcademicSchedule, type DayIntervals } from './schedule-validator.js'
+import { calendarCovers, indexAvailability, sectionCohortKey, validateAcademicSchedule, type DayIntervals } from './schedule-validator.js'
 import { createCoverageAuthorityFromPrepared } from './session-coverage.js'
 import { validateSectionDelivery } from './section-delivery.js'
 import { GENERATOR_LIMITS } from './generator-limits.js'
@@ -326,6 +326,7 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
   const roomDaySpans = new Map<string, Span[]>()
   const sectionDaySpans = new Map<string, Span[]>()
   const cohortDaySpans = new Map<string, Span[]>()
+  const cohortKeys = new Map(hasPolicy ? schedule.sections.map((section) => [section.id, sectionCohortKey(section)]) : [])
   const courseDaySpans = new Map<string, Span[]>()
   const validRoomDaySpans: Span[][] = [[], [], [], [], [], [], [], []]
 
@@ -371,9 +372,8 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
       addSpan(teacherDaySpans, `${a.teacherId}:${day}`, span)
       addSpan(roomDaySpans, `${a.roomId}:${day}`, span)
       addSpan(sectionDaySpans, `${a.sectionId}:${day}`, span)
-      if (hasPolicy && sec.cycle !== undefined && sec.ordinal !== undefined) {
-        addSpan(cohortDaySpans, `${sec.cycle}:${sec.ordinal}:${day}`, span)
-      }
+      const cohort = cohortKeys.get(sec.id)
+      if (cohort !== undefined) addSpan(cohortDaySpans, `${cohort}:${day}`, span)
       if (compatPeers.has(sec.courseId)) addSpan(courseDaySpans, `${sec.courseId}:${day}`, span)
       if (validRoomIds.has(a.roomId)) validRoomDaySpans[day]!.push(span)
     }
@@ -414,9 +414,8 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
       popSpan(teacherDaySpans, `${a.teacherId}:${day}`)
       popSpan(roomDaySpans, `${a.roomId}:${day}`)
       popSpan(sectionDaySpans, `${a.sectionId}:${day}`)
-      if (hasPolicy && sec.cycle !== undefined && sec.ordinal !== undefined) {
-        popSpan(cohortDaySpans, `${sec.cycle}:${sec.ordinal}:${day}`)
-      }
+      const cohort = cohortKeys.get(sec.id)
+      if (cohort !== undefined) popSpan(cohortDaySpans, `${cohort}:${day}`)
       if (compatPeers.has(sec.courseId)) popSpan(courseDaySpans, `${sec.courseId}:${day}`)
       if (validRoomIds.has(a.roomId)) validRoomDaySpans[day]!.pop()
     }
@@ -473,8 +472,7 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
     const slotsByTimeRank = getSlotsByTimeRank(senior, duration, course.windowConstraint)
     const excludedForSec = excludedRooms.get(first.sectionId)
     const peers = compatPeers.get(section.courseId)
-    const hasCohort = hasPolicy && section.cycle !== undefined && section.ordinal !== undefined
-    const cohortPrefix = hasCohort ? `${section.cycle}:${section.ordinal}:` : ''
+    const cohort = cohortKeys.get(section.id)
 
     for (const targetRank of rankOrder) {
       const targetTimeRank = hasPolicy ? Math.floor(targetRank / 3) : 0
@@ -554,8 +552,8 @@ export function generateAcademicSchedule(value: unknown, options: GeneratorExecu
             rejectionCounts.SECTION_CONFLICT = (rejectionCounts.SECTION_CONFLICT ?? 0) + secOverlap
             blocked = true
           }
-          if (hasCohort) {
-            const cohortOverlap = spansOverlap(cohortDaySpans.get(`${cohortPrefix}${day}`), start, blockEnd)
+          if (cohort !== undefined) {
+            const cohortOverlap = spansOverlap(cohortDaySpans.get(`${cohort}:${day}`), start, blockEnd)
             const pureCohort = cohortOverlap - secOverlap
             if (pureCohort > 0) {
               rejectionCounts.COHORT_CONFLICT = (rejectionCounts.COHORT_CONFLICT ?? 0) + pureCohort

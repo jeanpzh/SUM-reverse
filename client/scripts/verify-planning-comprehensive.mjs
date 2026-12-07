@@ -4,6 +4,7 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
 import {route} from './planning-audit/helpers.mjs'
+import {waitForPlanningCatalog} from './planning-checkboxes.mjs'
 import {lifecycleScenarios} from './planning-audit/lifecycle.mjs'
 import {extraScenarios} from './planning-audit/extra-scenarios.mjs'
 import {interactionScenarios} from './planning-audit/interactions.mjs'
@@ -28,7 +29,7 @@ try{
   try{
    await page.goto(`${url.origin}${route}`,{waitUntil:'networkidle'})
    await page.locator('#planning-page-title').waitFor({timeout:45000})
-   await page.getByRole('button',{name:/Seleccionar los .* cursos del catálogo/}).waitFor({timeout:45000})
+   await waitForPlanningCatalog(page)
    await scenario({page,base:url.origin,record:x=>details.push(x),capture:name=>page.screenshot({path:resolve(evidence,`${name}.png`)})})
    assert.deepEqual(errors,[]);assert.deepEqual(external,[])
    results.push({name,passed:true,durationMs:Date.now()-started,details,http})

@@ -236,6 +236,7 @@ export function adaptSyntheticCatalog(rows: readonly ProgramacionRow[] = scenari
   return structuredClone({
     revision: 'PA-DEMO-1',
     source: {
+      synthetic: true,
       kind: 'referencia sintética histórica',
       reference: 'backend/src/matricula-regular/scenario-reference.seed.ts',
       sourcePeriod: 'Periodo de origen desconocido; la referencia no confirma vigencia institucional',

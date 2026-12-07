@@ -1,6 +1,18 @@
 import { buildBuiltInEnrollmentScenarioBundles } from '../matricula-regular/enrollment-scenarios.js'
 import type { AcademicAttempt, AcademicCatalogCourse, ActorProfile, SyntheticAcademicRecord } from '../matricula-regular/profile.types.js'
 import type { AcademicCatalog, AcademicDemandSource, AcademicDemandSourceId } from '../../../shared/programacion-academica-api.d.mts'
+import {
+  OBSERVED_AGGREGATE_2026_2_CUTOFF_PERIOD,
+  OBSERVED_AGGREGATE_2026_2_DATASET,
+  OBSERVED_AGGREGATE_2026_2_LABEL,
+  OBSERVED_AGGREGATE_2026_2_LIMITATIONS,
+  OBSERVED_AGGREGATE_2026_2_PLAN_ID,
+  OBSERVED_AGGREGATE_2026_2_REFERENCE,
+  OBSERVED_AGGREGATE_2026_2_REVISION,
+  OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
+  validateObservedAggregateAgainstCatalog,
+} from '../../../shared/academic-demand-aggregate-2026-2.mjs'
+import type { ObservedAggregateDataset } from '../../../shared/academic-demand-aggregate-2026-2.mjs'
 
 export type DemandAttempt = Pick<AcademicAttempt, 'period' | 'result'> & { courseCode: string }
 export type DemandPlanCourse = Pick<AcademicCatalogCourse, 'name' | 'prerequisiteIds'> & { courseCode: string }
@@ -16,7 +28,11 @@ export type DemandLearner = {
   equivalentCourseCodes: string[]
 }
 export type DemandRecord = { learner: DemandLearner; recordId: string }
-export type DemandSourceData = { metadata: AcademicDemandSource; records: DemandRecord[] }
+export type DemandSourceData = {
+  metadata: AcademicDemandSource
+  records: DemandRecord[]
+  aggregate?: ObservedAggregateDataset
+}
 
 const cutoff = '2026-1'
 const limitationSet = [
@@ -149,5 +165,30 @@ export function createDemandSources(catalog: AcademicCatalog): Map<AcademicDeman
   }
   const catalogCodes = new Set(catalog.courses.map((course) => course.courseId))
   if (!catalogCodes.has('20118104') || !catalogCodes.has('20118095')) throw new TypeError('El catálogo PA-DEMO no contiene los cursos requeridos por la fuente sintética')
-  return new Map([[existing.metadata.id, existing], [independent.metadata.id, independent]])
+  validateObservedAggregateAgainstCatalog(catalog, OBSERVED_AGGREGATE_2026_2_DATASET)
+  const observedAggregate: DemandSourceData = {
+    metadata: {
+      id: OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
+      label: OBSERVED_AGGREGATE_2026_2_LABEL,
+      revision: OBSERVED_AGGREGATE_2026_2_REVISION,
+      kind: 'synthetic',
+      evidenceClass: 'observed',
+      targetPeriod: '2027-I',
+      cutoffPeriod: OBSERVED_AGGREGATE_2026_2_CUTOFF_PERIOD,
+      schoolId: 'SISTEMAS',
+      planId: OBSERVED_AGGREGATE_2026_2_PLAN_ID,
+      populationSize: 0,
+      recordCount: OBSERVED_AGGREGATE_2026_2_DATASET.totalEnrollments,
+      duplicateRecords: 0,
+      reference: OBSERVED_AGGREGATE_2026_2_REFERENCE,
+      limitations: [...OBSERVED_AGGREGATE_2026_2_LIMITATIONS],
+    },
+    records: [],
+    aggregate: OBSERVED_AGGREGATE_2026_2_DATASET,
+  }
+  return new Map([
+    [existing.metadata.id, existing],
+    [independent.metadata.id, independent],
+    [observedAggregate.metadata.id, observedAggregate],
+  ])
 }

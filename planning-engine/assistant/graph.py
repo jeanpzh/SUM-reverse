@@ -344,17 +344,21 @@ _TURN_GRAPH = _build_graph()
 
 async def _run_graph_turn(request, env=None, model_factory=None, *, registry=None,
                           privacy_builder=None, deterministic_runner=None):
+    environ = dict(os.environ if env is None else env)
     if registry is None:
         registry = importlib.import_module('assistant.registry')
     if privacy_builder is None:
-        privacy_builder = importlib.import_module('assistant.privacy').build_privacy_gate
+        from assistant.privacy import build_privacy_gate
+        redact_health = environ.get('SUM_ASSISTANT_REDACT_HEALTH', '1') != '0'
+        privacy = build_privacy_gate(request.proposal, redact_health=redact_health)
+    else:
+        privacy = privacy_builder(request.proposal)
     if model_factory is None:
         from rag_models import create_chat_model
         model_factory = create_chat_model
     if deterministic_runner is None and request.intent in {'diagnose', 'simulate'}:
         deterministic_runner = importlib.import_module('assistant.deterministic').run_structured_action
 
-    environ = dict(os.environ if env is None else env)
     try:
         deadline_ms = float(environ.get('SUM_ASSISTANT_DEADLINE_MS', '20000'))
         if not math.isfinite(deadline_ms):
@@ -366,7 +370,7 @@ async def _run_graph_turn(request, env=None, model_factory=None, *, registry=Non
         question=request.question, intent=request.intent, normativeScope=request.normativeScope,
         focusedSectionId=request.focusedSectionId, previousTurns=dump(request.previousTurns),
         incomingContext=request.context, proposal=request.proposal,
-        privacy=privacy_builder(request.proposal), budget=budget, env=environ,
+        privacy=privacy, budget=budget, env=environ,
     )
     with tracing_context(enabled=False):
         state = await _TURN_GRAPH.ainvoke({

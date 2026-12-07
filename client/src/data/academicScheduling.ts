@@ -2,12 +2,32 @@ import { validateAcademicAssistantRequest, validateAcademicAssistantResponse, va
 import type { AcademicAssistantRequest, AcademicAssistantResponse, AcademicNormativeRequest, AcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
 import { ACADEMIC_API, ACADEMIC_REVISION, ACADEMIC_ROUTE, validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAdvisorResponse, validateAcademicCatalog, validateAcademicDemandEstimate, validateAcademicDemandRequest, validateAcademicProposal, validateAcademicRequest, validateAcademicDraftList, validateAcademicDraftResume, validateAcademicDraftSaveRequest, validateAcademicSavedDraft, validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicPublication, validateAcademicPublicationList } from '../../../shared/programacion-academica-api.mjs'
 import type { AcademicAdjustment, AcademicAdvisorRequest, AcademicAdvisorResponse, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicInterval, AcademicDraftList, AcademicDraftResume, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewSubmission, AcademicReviewDecision, AcademicReleasePreview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest } from '../../../shared/programacion-academica-api.mjs'
-import { planningDefaults as getPlanningDefaults, PLANNING_LIMITS, syntheticTeachingMetadata, validatePlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
-import type { PlanningPeriod, PlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
+import { DEFAULT_SECTION_OPENING_RULES, PLANNING_LIMITS, THESIS_COURSE_IDS, planningDefaults as getPlanningDefaults, resolveCourseTargetCapacity, resolveDefaultTargetCapacity, syntheticTeachingMetadata, validatePlanningPolicy, validateSectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
+import type { PlanningPeriod, PlanningPolicy, SectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
+import {
+  OBSERVED_AGGREGATE_2026_2_DATASET,
+  OBSERVED_AGGREGATE_2026_2_LABEL,
+  OBSERVED_AGGREGATE_2026_2_LIMITATIONS,
+  OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
+  resolveObservedAggregateCourseDemand,
+} from '../../../shared/academic-demand-aggregate-2026-2.mjs'
+import type { ResolvedAggregateCourseDemand } from '../../../shared/academic-demand-aggregate-2026-2.mjs'
 
-export type { AcademicAdvisorBottleneck, AcademicAdvisorPatch, AcademicAdvisorRecommendation, AcademicAdvisorResponse, AcademicAssistantAuditCheck, AcademicAssistantAuditStatus, AcademicAssistantClarification, AcademicAssistantConstraint, AcademicAssistantConversationContext, AcademicAssistantEntityRef, AcademicAssistantNormativeAudit, AcademicAssistantResponseV1, AcademicAssistantResponseV2, AcademicAssistantReviewContext, AcademicAssistantReviewObservation, AcademicAssistantTraceStepV2, AcademicAssistantOption, AcademicAssistantRequest, AcademicAssistantResponse, AcademicAssistantTraceStep, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicTeacherReview } from '../../../shared/programacion-academica-api.mjs'
-export { PLANNING_LIMITS, syntheticTeachingMetadata }
-export type { PlanningPeriod, PlanningPolicy }
+export type { AcademicAdvisorBottleneck, AcademicAdvisorPatch, AcademicAdvisorRecommendation, AcademicAdvisorResponse, AcademicAssistantAuditCheck, AcademicAssistantAuditStatus, AcademicAssistantClarification, AcademicAssistantConstraint, AcademicAssistantConversationContext, AcademicAssistantEntityRef, AcademicAssistantNormativeAudit, AcademicAssistantResponseV1, AcademicAssistantResponseV2, AcademicAssistantReviewContext, AcademicAssistantReviewObservation, AcademicAssistantTraceStepV2, AcademicAssistantOption, AcademicAssistantRequest, AcademicAssistantResponse, AcademicAssistantTraceStep, AcademicCatalog, AcademicDemandEstimate, AcademicDemandEstimateRow, AcademicDemandRequest, AcademicDemandSourceId, AcademicProposal, AcademicRequest, AcademicTeacherReview } from '../../../shared/programacion-academica-api.mjs'
+export {
+  DEFAULT_SECTION_OPENING_RULES,
+  OBSERVED_AGGREGATE_2026_2_LABEL,
+  OBSERVED_AGGREGATE_2026_2_LIMITATIONS,
+  OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
+  PLANNING_LIMITS,
+  THESIS_COURSE_IDS,
+  getPlanningDefaults,
+  resolveCourseTargetCapacity,
+  resolveDefaultTargetCapacity,
+  resolveObservedAggregateCourseDemand,
+  syntheticTeachingMetadata,
+}
+export type { PlanningPeriod, PlanningPolicy, ResolvedAggregateCourseDemand, SectionOpeningRules }
 
 export function normalizeAcademicSearch(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim()
@@ -19,10 +39,33 @@ export function filterAcademicResources<T extends { id: string; name: string }>(
   return resources.filter((resource) => normalizeAcademicSearch(`${resource.name} ${resource.id}`).includes(normalized))
 }
 
-export function createAcademicPlanningDefaults(catalog: AcademicCatalog, period: PlanningPeriod) {
-  const demands = Object.fromEntries(catalog.courses.map((course) => [course.courseId,
-    String(course.cycle === undefined ? course.estimatedDemand : getPlanningDefaults(course.cycle, period).estimatedDemand)]))
-  const capacities = Object.fromEntries(catalog.courses.map((course) => [course.courseId, '45']))
+/** Courses whose 2026-2 aggregate shows a real offer with demand; used as the initial offer proposal. */
+export function selectObservedOfferCourseIds(
+  courses: ReadonlyArray<{ courseId: string }>,
+  demandMeta: Readonly<Record<string, ResolvedAggregateCourseDemand | undefined>>,
+): string[] {
+  return courses.filter((course) => {
+    const meta = demandMeta[course.courseId]
+    return meta?.estimationBasis === 'course-history' && meta.baseDemand > 0
+  }).map((course) => course.courseId).slice(0, PLANNING_LIMITS.courses)
+}
+
+export function createAcademicPlanningDefaults(
+  catalog: AcademicCatalog,
+  period: PlanningPeriod,
+  options?: { sectionRules?: SectionOpeningRules },
+) {
+  const rules = options?.sectionRules ?? DEFAULT_SECTION_OPENING_RULES
+  validateSectionOpeningRules(rules)
+  const demandMeta: Record<string, ResolvedAggregateCourseDemand> = {}
+  const demands: Record<string, string> = {}
+  const capacities: Record<string, string> = {}
+  for (const course of catalog.courses) {
+    const resolved = resolveObservedAggregateCourseDemand(course, OBSERVED_AGGREGATE_2026_2_DATASET)
+    demandMeta[course.courseId] = resolved
+    demands[course.courseId] = String(resolved.baseDemand)
+    capacities[course.courseId] = String(resolveDefaultTargetCapacity(course.courseId, resolved, rules))
+  }
   const resources = {
     teachers: (catalog.referenceTeachers ?? []).map((teacher, index) => ({ ...teacher,
       maxWeeklyMinutes: 600, ...syntheticTeachingMetadata(index),
@@ -31,9 +74,21 @@ export function createAcademicPlanningDefaults(catalog: AcademicCatalog, period:
       capacity: room.capacity, kind: room.kind,
       availability: [1, 2, 3, 4, 5].map((day) => ({ day, startMinute: 480, endMinute: 1320 })) })),
   }
-  return { demands, capacities, resources, planningPolicy: {
-    revision: 'FISI-PLANNING-1' as const, period, allowAfternoon: false, allowSaturday: false,
-  } }
+  return {
+    demands,
+    capacities,
+    demandMeta,
+    observedOfferCourseIds: selectObservedOfferCourseIds(catalog.courses, demandMeta),
+    demandDefaultsProvenance: {
+      sourceId: OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
+      label: OBSERVED_AGGREGATE_2026_2_LABEL,
+      limitations: [...OBSERVED_AGGREGATE_2026_2_LIMITATIONS],
+    },
+    resources,
+    planningPolicy: {
+      revision: 'FISI-PLANNING-1' as const, period, allowAfternoon: false, allowSaturday: false,
+    },
+  }
 }
 
 export function buildAcademicPlanningRequest<T extends Omit<AcademicRequest, 'planningPolicy'>>(request: T,
@@ -501,6 +556,67 @@ export function academicSectionCoverage(proposal: AcademicProposal) {
     else counts.pending += 1
     return counts
   }, { complete: 0, partial: 0, pending: 0 })
+}
+
+type PendingSectionCause = AcademicProposal['diagnostics'][number] & {
+  label: string
+  possibleAdjustment?: string
+}
+
+const reviewTeacherLoad = 'Evaluar la ampliación de carga de docentes nombrados hasta 12 h con autorización (Art. 7).'
+const pendingSectionCauseLabels = new Map<string, Pick<PendingSectionCause, 'label' | 'possibleAdjustment'>>([
+  ['NO_SCHEDULING_WINDOW', {
+    label: 'Sin franja disponible',
+    possibleAdjustment: 'Evaluar si una excepción de franja, como habilitar la tarde, permite ubicar los bloques.',
+  }],
+  ['TEACHER_CAPACITY_SHORTFALL', { label: 'Capacidad docente insuficiente', possibleAdjustment: reviewTeacherLoad }],
+  ['INSUFFICIENT_COURSE_TEACHER_LOAD', { label: 'Carga docente insuficiente para el curso', possibleAdjustment: reviewTeacherLoad }],
+  ['INSUFFICIENT_TEACHER_LOAD', { label: 'Carga docente insuficiente para la sección', possibleAdjustment: reviewTeacherLoad }],
+  ['INSUFFICIENT_TEACHER_SECTION_CAP', { label: 'Límite de secciones por docente' }],
+  ['NO_QUALIFIED_TEACHER', { label: 'Sin docente habilitado' }],
+  ['NO_CONTINUOUS_TEACHER_WINDOW', { label: 'Sin disponibilidad docente continua' }],
+  ['NO_COMPATIBLE_ROOM', { label: 'Sin ambiente compatible' }],
+  ['NO_ROOM_SELECTED', { label: 'Sin ambientes seleccionados' }],
+  ['ROOM_CAPACITY', { label: 'Capacidad de ambiente insuficiente' }],
+  ['SEARCH_LIMIT', { label: 'Límite de búsqueda alcanzado' }],
+  ['FINITE_DOMAIN_EXHAUSTED', { label: 'Sin cobertura completa con la configuración actual' }],
+  ['UNEXPLAINED', { label: 'Sin causa específica registrada' }],
+])
+
+export function explainPendingSections(proposal: AcademicProposal) {
+  const sections = new Map<string, PendingSectionCause[]>()
+  if (proposal.status === 'invalid-input' || !proposal.pending.length) return sections
+
+  const pendingIds = new Set(proposal.pending.map(({ sessionId }) => sessionId))
+  const diagnosticsBySession = new Map<string, AcademicProposal['diagnostics']>()
+  for (const diagnostic of proposal.diagnostics) {
+    if (diagnostic.code === 'PARTIAL_PROPOSAL' || diagnostic.code === 'COMPLETE') continue
+    for (const sessionId of new Set(diagnostic.sessionIds)) {
+      if (!pendingIds.has(sessionId)) continue
+      const diagnostics = diagnosticsBySession.get(sessionId) ?? []
+      diagnostics.push(diagnostic)
+      diagnosticsBySession.set(sessionId, diagnostics)
+    }
+  }
+
+  for (const { sectionId, sessionId } of proposal.pending) {
+    const causes = sections.get(sectionId) ?? []
+    const diagnostics = diagnosticsBySession.get(sessionId) ?? [{
+      code: 'UNEXPLAINED',
+      message: 'El motor no emitió un diagnóstico específico para este componente.',
+    }]
+    for (const { code, message } of diagnostics) {
+      const existing = causes.find((cause) => cause.code === code && cause.message === message)
+      if (existing) {
+        if (!existing.sessionIds.includes(sessionId)) existing.sessionIds.push(sessionId)
+      } else {
+        const wording = pendingSectionCauseLabels.get(code) ?? { label: message }
+        causes.push({ code, message, sessionIds: [sessionId], ...wording })
+      }
+    }
+    sections.set(sectionId, causes)
+  }
+  return sections
 }
 
 

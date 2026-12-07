@@ -144,8 +144,9 @@ test('deselectVisibleCourses removes only visible courses and preserves other fi
   assert.deepEqual(next, ['CS201'])
 })
 
-test('validateBulkDemand validates integer >= 0', () => {
-  assert.equal(validateBulkDemand('0').valid, true)
+test('validateBulkDemand validates integer > 0', () => {
+  assert.equal(validateBulkDemand('0').valid, false)
+  assert.equal(validateBulkDemand('1').valid, true)
   assert.equal(validateBulkDemand('50').valid, true)
   assert.equal(validateBulkDemand('50').numericValue, 50)
   assert.equal(validateBulkDemand('-5').valid, false)

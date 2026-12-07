@@ -1,3 +1,5 @@
+import type { AcademicCohortScope } from '../../../shared/programacion-academica-api.mjs'
+
 export type TimeInterval = {
   day: number
   startMinute: number
@@ -20,7 +22,7 @@ export type AcademicRoom = {
   availability: TimeInterval[]
   kind?: 'classroom' | 'laboratory'
 }
-export type AcademicSection = {
+export type AcademicSection = AcademicCohortScope & {
   id: string
   courseId: string
   capacity: number

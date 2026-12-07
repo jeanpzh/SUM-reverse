@@ -4,7 +4,7 @@ import type { AllocationPolicy, DeliveryMode, GeneratorInput, RequiredSession } 
 import type { AcademicSchedule } from './schedule.types.js'
 import { GENERATOR_LIMITS, checkScheduleSizes } from './generator-limits.js'
 import { PLANNING_LIMITS, validatePlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
-import { validateCourseWindowConstraint } from '../../../shared/programacion-academica-api.mjs'
+import { readAcademicCohortScope, validateCourseWindowConstraint } from '../../../shared/programacion-academica-api.mjs'
 
 export const compareIds = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0
 
@@ -72,10 +72,11 @@ export function prepareGeneratorInput(value: unknown): { input: GeneratorInput; 
   const requirements: RequiredSession[] = []
   courses.forEach((value, index) => {
     const path = `courses[${index}]`
-    const course = exactRecord(value, ['courseId', 'estimatedDemand', 'targetCapacity', 'weeklySessions'], path, ['deliveryMode', 'cycle', 'sectionCapacities', 'windowConstraint'])
+    const course = exactRecord(value, ['courseId', 'estimatedDemand', 'targetCapacity', 'weeklySessions'], path, ['deliveryMode', 'cycle', 'sectionCapacities', 'windowConstraint', 'schoolId', 'planId'])
     const mode = deliveryMode(course.deliveryMode, `${path}.deliveryMode`)
     requireId(course.courseId, `${path}.courseId`)
     if (course.cycle !== undefined) requireInteger(course.cycle, 1, 10, `${path}.cycle`)
+    const cohortScope = readAcademicCohortScope(course, path)
     if (course.windowConstraint !== undefined) validateCourseWindowConstraint(course.windowConstraint, `${path}.windowConstraint`)
     let count: number
     try {
@@ -111,7 +112,8 @@ export function prepareGeneratorInput(value: unknown): { input: GeneratorInput; 
       const sectionId = `section:${JSON.stringify([courseId, number])}`
       sectionNumbers.set(sectionId, number)
       sections.push({ id: sectionId, courseId, capacity: overrides.get(number) ?? course.targetCapacity as number,
-        ...(course.cycle !== undefined ? { cycle: course.cycle as number, ordinal: number } : {}) })
+        ...(course.cycle !== undefined ? { cycle: course.cycle as number, ordinal: number } : {}),
+        ...cohortScope })
       for (const [order, value] of weekly.entries()) {
         const session = value as { id: string, durationMinutes: number, type?: string }
         requirements.push({ id: `session:${JSON.stringify([sectionId, session.id])}`, sectionId, courseId,

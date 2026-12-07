@@ -20,13 +20,10 @@ services:
         restart: true
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-1}
-      AWS_BEARER_TOKEN_BEDROCK_FILE: /run/secrets/bedrock_api_key
       AWS_EC2_METADATA_DISABLED: 'true'
-      SUM_LLM_PROVIDER: ${SUM_LLM_PROVIDER:-bedrock_converse}
+      SUM_LLM_PROVIDER: ${SUM_LLM_PROVIDER:-disabled}
       SUM_LLM_MODEL: ${SUM_LLM_MODEL:-us.amazon.nova-lite-v1:0}
       SUM_RAG_SOURCE: local
-    secrets:
-      - bedrock_api_key
     init: true
     restart: unless-stopped
   frontend:
@@ -42,7 +39,3 @@ services:
 
 volumes:
   academic-drafts:
-
-secrets:
-  bedrock_api_key:
-    environment: AWS_BEARER_TOKEN_BEDROCK

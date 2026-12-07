@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { selectObservedOfferCourses } from './planning-checkboxes.mjs'
 import { qualityCases } from './planning-quality/cases.mjs'
 import { assertQualityObservation } from './planning-quality/assertions.mjs'
 if (process.env.SUM_REDESIGN_SYNTHETIC !== '1') throw new Error('Own synthetic stack required')
@@ -62,7 +63,7 @@ try {
     console.log(`COLLECT ${item.id}: ${body.retrievalMode}, ${body.generation?.mode}, expected-source=${observations.at(-1).expectedSourceRetrieved}`)
   }
   await page.locator('#planning-toggle-chat').click()
-  await page.getByRole('button', { name: /Seleccionar los .* cursos del catálogo/ }).click()
+  await selectObservedOfferCourses(page)
   await page.locator('#planning-tour-primary').click()
   const pending = page.waitForResponse(response => /\/consejero$/.test(new URL(response.url()).pathname))
   await page.getByRole('button', { name: 'Consultar consejero', exact: true }).click()

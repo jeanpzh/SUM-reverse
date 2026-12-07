@@ -124,8 +124,8 @@ export function validateBulkDemand(value: string | number | undefined): {
     return { valid: false, error: 'Demanda requerida' }
   }
   const num = Number(str)
-  if (!Number.isSafeInteger(num) || num < 0) {
-    return { valid: false, error: 'Demanda debe ser un entero mayor o igual a 0' }
+  if (!Number.isSafeInteger(num) || num < 1) {
+    return { valid: false, error: 'Demanda debe ser un entero mayor que 0' }
   }
   return { valid: true, numericValue: num }
 }

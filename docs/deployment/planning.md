@@ -6,13 +6,25 @@ imágenes y dependencias. No requiere Node, Python ni una cuenta de CopilotKit.
 
 ## Arranque
 
-Clona el repositorio y entra en su carpeta. Configura una vez la API key de
-Amazon Bedrock que te entregue el operador en tu terminal (no la guardes en Git).
-En Bash puedes introducirla sin que quede en el historial:
+Clona el repositorio y ejecuta este comando desde la raíz:
+
+```sh
+docker compose -f compose.planning.yaml up --build -d --wait
+```
+
+Abre http://localhost:5180/local/programacion-academica. El asistente arranca
+en modo determinista (`SUM_LLM_PROVIDER=disabled`), con búsqueda léxica en
+el corpus local y sin credenciales de Bedrock. `SUM_PORT` cambia el puerto web.
+
+## Activar chat con Bedrock
+
+Configura la API key en la terminal y selecciona el proveedor explícitamente.
+En Bash puedes introducir la clave sin guardarla en el historial:
 
 ```sh
 read -rsp 'Bedrock API key: ' AWS_BEARER_TOKEN_BEDROCK; echo
 export AWS_BEARER_TOKEN_BEDROCK
+export SUM_LLM_PROVIDER=bedrock_converse
 ```
 
 En PowerShell:
@@ -20,25 +32,25 @@ En PowerShell:
 ```powershell
 $key = Read-Host 'Bedrock API key' -AsSecureString
 $env:AWS_BEARER_TOKEN_BEDROCK = [System.Net.NetworkCredential]::new('', $key).Password
+$env:SUM_LLM_PROVIDER = 'bedrock_converse'
 ```
 
-Después, un comando construye y arranca web, API y asistente:
+Arranca el stack con la configuración del secreto:
 
 ```sh
-docker compose -f compose.planning.yaml up --build -d --wait
+docker compose -f compose.planning.yaml -f compose.planning-bedrock.yaml up --build -d --wait
 ```
 
-Abre http://localhost:5180/local/programacion-academica.
-Conserva esa terminal/configuración para posteriores comandos Compose. La clave
-se monta únicamente en el motor como secreto; no se incorpora a imágenes,
-argumentos de compilación ni al frontend. Compose rechaza el arranque si falta.
-No imprimas ni compartas la clave o configuraciones de tu entorno.
+Para esta variante usa los dos `-f` también en las operaciones posteriores.
+Compose monta la clave como archivo en el motor y la exige al arrancar.
+Para volver al modo determinista, elimina `SUM_LLM_PROVIDER` de la sesión y
+ejecuta nuevamente el comando de arranque básico.
 
-Opcionales, antes del arranque: `SUM_PORT` cambia el puerto web, `AWS_REGION`
-cambia la región (por defecto `us-east-1`) y `SUM_LLM_MODEL` el identificador de
-modelo/perfil (por defecto `us.amazon.nova-lite-v1:0`). La clave debe tener acceso
-al modelo y región elegidos. El perfil predeterminado puede usar inferencia
-entre regiones de EE. UU. Las llamadas a Bedrock consumen la cuota de la clave.
+`AWS_REGION` cambia la región (por defecto `us-east-1`) y `SUM_LLM_MODEL` el
+identificador de modelo o perfil (por defecto `us.amazon.nova-lite-v1:0`). La
+clave debe tener acceso al modelo y región elegidos. El perfil predeterminado
+puede usar inferencia entre regiones de EE. UU. Las llamadas a Bedrock consumen
+la cuota de la clave.
 
 ## Uso y límites
 
@@ -49,10 +61,9 @@ publican puertos en el host. Las pantallas y reglas existentes se conservan.
 
 El consejero combina simulación determinista con el proveedor configurado. El
 chat normativo usa el corpus público parcial revisado y conserva sus reglas de
-abstención. El comando básico conserva la recuperación léxica. La variante semántica con
-pgvector e ingesta explícita se explica más abajo; ambas pueden devolver «no
-determinado» cuando no se confirma aplicabilidad o vigencia. Tener una clave no elimina esos límites. Si Bedrock
-falla, se conserva el fallback explícito, sin inventar respuestas o fuentes.
+abstención. La búsqueda léxica y la semántica pueden devolver «no determinado»
+cuando no se confirma aplicabilidad o vigencia. Si Bedrock falla, el consejero
+indica que recurrió al modo determinista.
 
 ## Operación
 
@@ -70,7 +81,7 @@ Los borradores y publicaciones guardados explícitamente persisten en el volumen
 `sum-planning_academic-drafts`. El chat sigue siendo estado local de la sesión.
 `down` conserva el volumen; `down -v` lo elimina y pierde los datos guardados.
 Para rotar la clave, actualiza la variable y recrea el motor:
-`docker compose -f compose.planning.yaml up -d --force-recreate engine`.
+`docker compose -f compose.planning.yaml -f compose.planning-bedrock.yaml up -d --force-recreate engine`.
 No cambies los otros Compose: el simulador y el modo operador son independientes.
 
 Decisión de red: Python comparte el espacio de red de la API, preservando el
@@ -80,9 +91,9 @@ y [network_mode](https://docs.docker.com/reference/compose-file/services/#networ
 
 ## Activar embeddings Bedrock y pgvector
 
-La misma API key montada en Python autentica tanto chat como embeddings. No se
-copia al frontend ni se exporta globalmente dentro del proceso. Con la clave ya
-configurada, la variante semántica arranca con un comando:
+La variante semántica monta la API key de Bedrock en la ingesta y en el motor.
+Activa el chat solo si también exportas `SUM_LLM_PROVIDER=bedrock_converse`.
+Con la clave configurada, ejecuta:
 
 ```sh
 docker compose -f compose.planning.yaml -f compose.planning-rag.yaml up --build -d --wait

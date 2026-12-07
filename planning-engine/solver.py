@@ -29,6 +29,15 @@ THESIS_COURSE_IDS = {
 }
 
 
+CohortKey = tuple[str | None, str | None, int, int]
+
+
+def section_cohort_key(section: SectionInput) -> CohortKey | None:
+    if section.cycle is None or section.ordinal is None:
+        return None
+    return section.schoolId, section.planId, section.cycle, section.ordinal
+
+
 def availability_covers(
     availability: list[TimeInterval], day: int, start: int, end: int
 ) -> bool:
@@ -183,6 +192,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
             s_reqs.sort(key=lambda r: r.order)
 
     has_policy = req.planningPolicy is not None
+    cohort_by_section = {section.id: section_cohort_key(section) for section in req.sections} if has_policy else {}
     teachers_by_id = {t.id: t for t in req.teachers}
     teacher_limits: dict[tuple[str, str], int] = {}
     teachers_by_course: dict[str, list[TeacherInput]] = defaultdict(list)
@@ -340,7 +350,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 if planning_time_rank(course.cycle, first_w.startMinute, first_w.day, sec_duration, req.planningPolicy) is None:
                     continue
 
-            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            cohort = cohort_by_section.get(sec.id)
             local_occ: dict[tuple, int] = defaultdict(int)
             for r, a in zip(s_reqs, ordered_placed):
                 w = a.interval
@@ -521,7 +531,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         construction_deadline = min(deadline, time.monotonic() + req.maxTimeSeconds * 0.25)
 
         def section_keys_and_masks(sec: SectionInput, placed: list[AssignmentOutput]) -> list[tuple[tuple, int]]:
-            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            cohort = cohort_by_section.get(sec.id)
             out: list[tuple[tuple, int]] = []
             for a in placed:
                 day = a.interval.day
@@ -577,7 +587,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 return None
             duration = sum(r.durationMinutes for r in items)
             senior = (course.cycle or 0) >= 7
-            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            cohort = cohort_by_section.get(sec.id)
             blocks = [[r] for r in items] if course.deliveryMode == "split" else [items]
             for teacher in sorted(teachers_by_course[sec.courseId], key=lambda t: (loads[t.id], t.id)):
                 if loads[teacher.id] + duration > teacher.maxWeeklyMinutes:
@@ -689,7 +699,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                     continue
                 duration = sum(r.durationMinutes for r in items)
                 senior = (course.cycle or 0) >= 7
-                cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+                cohort = cohort_by_section.get(sec.id)
                 blocks = [[r] for r in items] if course.deliveryMode == "split" else [items]
                 repaired = False
                 candidate_blockers: list[str] = []
@@ -765,12 +775,13 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     if use_focused_lns:
         unlocked: set[str] = {s.id for s in unplaced_non_excluded}
         target_teachers: set[str] = set()
-        target_cohorts: set[tuple[int, int]] = set()
+        target_cohorts: set[CohortKey] = set()
         for s in unplaced_non_excluded:
             for t in teachers_by_course.get(s.courseId, ()):
                 target_teachers.add(t.id)
-            if has_policy and s.cycle is not None and s.ordinal is not None:
-                target_cohorts.add((s.cycle, s.ordinal))
+            cohort = cohort_by_section.get(s.id)
+            if cohort is not None:
+                target_cohorts.add(cohort)
         # Cap neighborhood size so CP-SAT finishes in milliseconds while exploring real swaps.
         MAX_LNS_NEIGHBORS = 6
         neighbors_added = 0
@@ -781,7 +792,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 break
             sec = sections_by_id[sid]
             tid = placed[0].teacherId
-            cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+            cohort = cohort_by_section.get(sec.id)
             if tid in target_teachers or (cohort is not None and cohort in target_cohorts):
                 unlocked.add(sid)
                 neighbors_added += 1
@@ -793,7 +804,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                 tid = placed[0].teacherId
                 fixed_loads[tid] += sum(a.interval.endMinute - a.interval.startMinute for a in placed)
                 fixed_course_counts[(tid, sec.courseId)] += 1
-                cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+                cohort = cohort_by_section.get(sec.id)
                 for a in placed:
                     day = a.interval.day
                     b_start = a.interval.startMinute // bucket_minutes
@@ -822,7 +833,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
     teacher_options: dict[str, list[tuple[cp_model.IntVar, int, str, str]]] = defaultdict(list)
     room_slot_vars: dict[tuple[str, int, int], list[cp_model.IntVar]] = defaultdict(list)
     teacher_slot_vars: dict[tuple[str, int, int], list[cp_model.IntVar]] = defaultdict(list)
-    cohort_slot_vars: dict[tuple[int, int, int, int], list[cp_model.IntVar]] = defaultdict(list)
+    cohort_slot_vars: dict[tuple[CohortKey, int, int], list[cp_model.IntVar]] = defaultdict(list)
 
     split_components: list[tuple] = []
     candidates_truncated = use_focused_lns
@@ -844,13 +855,14 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         section_options[sid].append((var, sid, tid, placements, 3, duration))
         teacher_options[tid].append((var, duration, sec.courseId, sid))
         model.add_hint(var, 1)
+        cohort = cohort_by_section.get(sec.id)
         for a in placed:
             w = a.interval
             for bucket in range(w.startMinute // bucket_minutes, w.endMinute // bucket_minutes):
                 teacher_slot_vars[(tid, w.day, bucket)].append(var)
                 room_slot_vars[(a.roomId, w.day, bucket)].append(var)
-                if has_policy and sec.cycle is not None and sec.ordinal is not None:
-                    cohort_slot_vars[(sec.cycle, sec.ordinal, w.day, bucket)].append(var)
+                if cohort is not None:
+                    cohort_slot_vars[(cohort, w.day, bucket)].append(var)
 
     # Ensure at least one bool var is constructed when LNS had 0 unplaced sections (preserves deadline hook).
     if use_focused_lns and not active_cp_sids and incumbent_by_section:
@@ -874,7 +886,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
         eligible_teachers = teachers_by_course.get(sec.courseId, [])
         is_split = course.deliveryMode == "split" and len(s_reqs) > 1
         senior = (course.cycle or 0) >= 7
-        cohort = (sec.cycle, sec.ordinal) if has_policy and sec.cycle is not None and sec.ordinal is not None else None
+        cohort = cohort_by_section.get(sec.id)
 
         wc_key = course_wc_keys[sec.courseId]
         interleaved_slots = list(slots_for(senior, block_duration, wc_key))
@@ -940,7 +952,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                                 teacher_slot_vars[(teacher.id, day, bucket)].append(var)
                                 room_slot_vars[(room.id, day, bucket)].append(var)
                                 if cohort is not None:
-                                    cohort_slot_vars[(sec.cycle, sec.ordinal, day, bucket)].append(var)
+                                    cohort_slot_vars[(cohort, day, bucket)].append(var)
                     model.add(sum(component_vars) == teacher_sec)
                 continue
 
@@ -1017,7 +1029,7 @@ def solve_academic_schedule(req: SolveScheduleRequest) -> SolveScheduleResponse:
                             teacher_slot_vars[(teacher.id, c_day, bucket)].append(var)
                             room_slot_vars[(rm_id, c_day, bucket)].append(var)
                             if cohort is not None:
-                                cohort_slot_vars[(sec.cycle, sec.ordinal, c_day, bucket)].append(var)
+                                cohort_slot_vars[(cohort, c_day, bucket)].append(var)
 
                     placed_for_teacher += 1
 

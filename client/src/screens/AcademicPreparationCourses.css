@@ -74,6 +74,38 @@ fieldset.academic-scheduling__locked-workspace {
   color: var(--planning-muted);
 }
 
+.academic-preparation__provenance {
+  margin: 0;
+  font-size: var(--planning-text-xs, 0.75rem);
+  color: var(--planning-muted);
+  line-height: 1.45;
+}
+
+.academic-preparation__provenance strong {
+  color: var(--planning-text);
+  font-weight: 600;
+}
+
+.academic-preparation__course-notice {
+  margin-top: calc(var(--planning-spacing) * 1);
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal;
+  border-color: var(--planning-warning);
+  color: var(--planning-warning);
+  font-weight: 500;
+}
+
+.academic-preparation__course-notice--fallback {
+  border-style: dashed;
+}
+
+.academic-preparation__course-notice--blocking {
+  background: var(--planning-error-surface);
+  border-color: var(--planning-error);
+  color: var(--planning-error);
+}
+
 /* Selection and bulk action buttons */
 .academic-preparation__actions-row {
   display: flex;
