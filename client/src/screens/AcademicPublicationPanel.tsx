@@ -1,6 +1,6 @@
 import { PlanningFetchLoading } from '../components/PlanningFetchLoading'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleAlert, CircleCheck } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CircleAlert, CircleCheck, ShieldCheck } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { NativeSelect } from '../components/ui/NativeSelect'
 import { Label } from '../components/ui/Label'
@@ -26,6 +26,8 @@ type Props = {
   draftState: AcademicDraftState
   dirty: boolean
   busy: boolean
+  hasProposal?: boolean
+  onAuditNormative?: () => void
   onApprove: () => Promise<void>
   onPublish: (expectedCurrentId: string | null) => Promise<void>
   onFork: (id: string, version: number) => Promise<void>
@@ -44,7 +46,7 @@ function dateLabel(value: string) {
 }
 
 export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersion, draftTitle, draftState, dirty, busy,
-  onApprove, onPublish, onFork, onError, onMessage }: Props) {
+  hasProposal, onAuditNormative, onApprove, onPublish, onFork, onError, onMessage }: Props) {
   const [confirmElement, confirm] = useConfirm()
   const [publicationList, setPublicationList] = useState<AcademicPublicationList | null>(null)
   const [listError, setListError] = useState<string | null>(null)
@@ -62,7 +64,10 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
   const listIntent = useRef(0)
   const scopeKey = `${draftId ?? ''}|${draftVersion ?? ''}|${dirty}|${selectedPublicationId}`
   const working = workingScope === scopeKey
-  const selectedSummary = publicationList?.items.find((item) => item.id === selectedPublicationId) ?? null
+  const selectedSummary = useMemo(
+    () => publicationList?.items.find((item) => item.id === selectedPublicationId) ?? null,
+    [publicationList, selectedPublicationId],
+  )
   const currentPreview = !dirty && preview && preview.source === 'draft' && preview.id === draftId && preview.version === draftVersion ? preview : null
   const publicationPreview = selectedSummary && preview?.source === 'publication' && preview.id === selectedSummary.id ? preview : null
   const currentLabel = publicationList?.items.find((item) => item.id === publicationList.currentId)
@@ -91,7 +96,7 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
 
   const blocks = useMemo(() => preview ? aggregateAcademicBlocks(preview.schedule) : [], [preview])
   const cycleByCourse = useMemo(() => new Map(preview?.schedule.courses.map((course) => [course.courseId, course.cycle]) ?? []), [preview])
-  const refreshPublications = async () => {
+  const refreshPublications = useCallback(async () => {
     const intent = ++listIntent.current
     setListError(null)
     setListLoading(true)
@@ -99,7 +104,9 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
       const result = await fetchAcademicPublications(globalThis.fetch)
       if (intent === listIntent.current) {
         setPublicationList(result)
-        if (selectedPublicationId && !result.items.some((item) => item.id === selectedPublicationId)) setSelectedPublicationId('')
+        setSelectedPublicationId((current) =>
+          current && !result.items.some((item) => item.id === current) ? '' : current,
+        )
       }
     } catch (error) {
       if (intent === listIntent.current) {
@@ -109,16 +116,15 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
     } finally {
       if (intent === listIntent.current) setListLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void refreshPublications() }, 0)
     return () => window.clearTimeout(timer)
-    // Load once on mount; refreshes after writes are explicit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [refreshPublications])
 
-  const refreshPreview = async () => {
+  const currentPublicationId = publicationList?.currentId ?? null
+  const refreshPreview = useCallback(async () => {
     const selected = selectedSummary
     if (!selected && (!draftId || !draftVersion)) return
     const id = selected?.id ?? draftId!
@@ -130,7 +136,7 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
     try {
       let next: PreviewSource
       if (selected) {
-        const publication: AcademicPublication = id === publicationList?.currentId
+        const publication: AcademicPublication = id === currentPublicationId
           ? await fetchCurrentAcademicPublication() : await fetchAcademicPublication(id)
         if (publication.id !== id || publication.publicationVersion !== selected.publicationVersion) {
           throw new Error('El historial cambió mientras se consultaba. Actualiza publicaciones y vuelve a seleccionar la versión.')
@@ -149,20 +155,18 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
     } finally {
       if (intent === requestIntent.current) setWorkingScope(null)
     }
-  }
+  }, [currentPublicationId, draftId, draftVersion, scopeKey, selectedSummary])
 
   useEffect(() => {
     let timer: number | undefined
-    if (selectedSummary || (draftId && draftVersion && !dirty)) {
+    if (selectedSummary || (draftId && draftVersion && draftState && !dirty)) {
       timer = window.setTimeout(() => { void refreshPreview() }, 0)
     }
     return () => {
       if (timer !== undefined) window.clearTimeout(timer)
       requestIntent.current += 1
     }
-    // Reload on source/version changes; cleanup invalidates late responses from the previous source.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftId, draftVersion, draftState, dirty, selectedPublicationId, selectedSummary?.id, selectedSummary?.publicationVersion])
+  }, [dirty, draftId, draftState, draftVersion, refreshPreview, selectedSummary])
 
   const approve = () => {
     if (!canApprove || !draftId || !draftVersion) return
@@ -266,10 +270,16 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
     }
   }
 
-  const blockingReason = dirty ? 'Hay cambios sin guardar'
+  const blockingReason = dirty ? 'Guarda los cambios locales antes de aprobar o publicar esta versión.'
     : draftState === 'approved' ? canPublish ? '' : publishDisabledReason
     : frozen ? '' : canApprove ? 'Primero aprueba la versión'
     : draftState !== 'ready-for-approval' ? `${approveDisabledReason}. Vuelve a Revisión docente para completar la revisión.` : approveDisabledReason
+
+  const decisionSteps = [
+    { label: 'Borrador guardado sin ediciones pendientes', ready: Boolean(draftId && draftVersion && !dirty) },
+    { label: 'Revisión docente completada (lista para aprobación)', ready: draftState === 'ready-for-approval' || frozen },
+    { label: 'Aprobación simulada emitida', ready: frozen },
+  ]
 
   return <section className="academic-publication" aria-label="Aprobación y publicación simuladas">
       <div className="academic-publication__strip">
@@ -278,8 +288,23 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
           {stateLabels[draftState]}
         </strong>
         <span>{draftVersion ? `Versión ${draftVersion}` : 'Sin versión guardada'}</span>
-        <span>{dirty ? 'Cambios sin guardar' : draftId ? 'Guardada' : 'Sin guardar'}</span>
-        {primaryActionId === 'approve' && canApprove && <Button id="academic-approve-action" type="button" size="sm" onClick={approve}>Aprobar (simulada)</Button>}
+        {!dirty && <span>{draftId ? 'Guardada' : 'Sin guardar'}</span>}
+        <div className="academic-publication__strip-actions">
+          {hasProposal && onAuditNormative && (
+            <Button
+              id="academic-audit-normative-action"
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onAuditNormative}
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              Auditar normativa
+            </Button>
+          )}
+          {primaryActionId === 'approve' && canApprove && <Button id="academic-approve-action" type="button" size="sm" onClick={approve}>Aprobar (simulada)</Button>}
+        </div>
       </div>
       {blockingReason && <p id={draftState === 'approved' ? 'academic-publish-reason' : 'academic-approve-reason'} className="academic-publication__status">{blockingReason}</p>}
       <section className="academic-publication__section" aria-labelledby="academic-publication-title">
@@ -288,6 +313,16 @@ export function AcademicPublicationPanel({ primaryActionId, draftId, draftVersio
           <Button variant="outline" type="button" disabled={!canPublish}
             aria-describedby={!canPublish ? 'academic-publish-reason' : undefined} onClick={publish}>Publicar (simulada)</Button>
         </div>}
+        {!frozen && !canApprove && (
+          <ul className="planning-preparation-summary__list" aria-label="Requisitos para aprobar y publicar">
+            {decisionSteps.map((step) => (
+              <li key={step.label} className="planning-preparation-summary__row" data-ready={step.ready}>
+                {step.ready ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
+                <span>{step.label}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="academic-publication__status">{draftState === 'published' ? 'Esta versión ya está publicada.' : draftState === 'approved' ? 'La aprobación congela el documento. Publicar requiere una confirmación independiente.' : 'La aprobación congela el documento; la publicación se confirma después.'}</p>
         {!selectedSummary && previewError && <Button variant="outline" type="button" disabled={working || busy || !draftId} onClick={() => void refreshPreview()}>Reintentar vista previa de la versión</Button>}
       </section>

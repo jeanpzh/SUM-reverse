@@ -21,7 +21,7 @@ import {
 import type { BulkChangePreview } from '../data/academicPreparation.ts'
 import { AcademicDemandPanel } from './AcademicDemandPanel.tsx'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../components/ui/Dialog'
-import { RotateCcw, CheckSquare, Square, SlidersHorizontal } from 'lucide-react'
+import { RotateCcw, CheckSquare, Square, SlidersHorizontal, X } from 'lucide-react'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '../components/ui/Resizable'
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/Sheet'
@@ -198,7 +198,7 @@ export function AcademicPreparationCourses({
     >
       <div className="planning-inspector__header">
         <div className="planning-inspector__heading-info">
-          <h4 className="planning-inspector__title">{inspectedCourse.name}</h4>
+          <h3 className="planning-inspector__title">{inspectedCourse.name}</h3>
           <p className="planning-inspector__meta">
             {inspectedCourse.courseId} · Ciclo {inspectedCourse.cycle ?? '—'} ·{' '}
             {inspectedCourse.credits ?? '—'} créditos
@@ -210,7 +210,8 @@ export function AcademicPreparationCourses({
           aria-label="Cerrar inspector"
           onClick={() => setInspectedCourseId(null)}
         >
-          ✕ Cerrar
+          <X className="size-3.5" aria-hidden="true" />
+          <span>Cerrar</span>
         </Button>
       </div>
 
@@ -434,26 +435,30 @@ export function AcademicPreparationCourses({
                 aria-label="Tabla de cursos para planificación"
                 tabIndex={0}
               >
-                <Table stickyHeader containerClassName="academic-preparation__table-scroll" className="academic-preparation__table">
+                <Table
+                  role="grid"
+                  stickyHeader
+                  containerClassName="academic-preparation__table-scroll"
+                  className="academic-preparation__table"
+                  data-has-demand-estimate={demandEstimate ? 'true' : undefined}
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead scope="col" className="academic-preparation__th-select">
                         <span className="sr-only">Selección</span>
                       </TableHead>
-                      <TableHead scope="col">Ciclo</TableHead>
                       <TableHead scope="col">Asignatura</TableHead>
                       <TableHead scope="col">Demanda final</TableHead>
-                      <TableHead scope="col">Demanda base</TableHead>
-                      <TableHead scope="col">Sec. sugeridas</TableHead>
+                      {demandEstimate && <TableHead scope="col">Demanda base</TableHead>}
+                      {demandEstimate && <TableHead scope="col">Sec. sugeridas</TableHead>}
                       <TableHead scope="col">Capacidad obj.</TableHead>
                       <TableHead scope="col">Sec. prev.</TableHead>
-
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {visibleCourses.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={8} className="planning-sections__empty">
+                        <TableCell colSpan={demandEstimate ? 7 : 5} className="planning-sections__empty">
                           No hay cursos que coincidan con los filtros aplicados.
                         </TableCell>
                       </TableRow>
@@ -461,7 +466,7 @@ export function AcademicPreparationCourses({
                     {cycleGroups.map((group) => (
                       <Fragment key={String(group.cycle)}>
                         <TableRow className="academic-preparation__group-row">
-                          <TableHead colSpan={8} scope="colgroup">
+                          <TableHead colSpan={demandEstimate ? 7 : 5} scope="colgroup">
                             {group.label} · {group.courses.length}{' '}
                             {group.courses.length === 1 ? 'curso' : 'cursos'}
                           </TableHead>
@@ -488,7 +493,7 @@ export function AcademicPreparationCourses({
                               key={course.courseId}
                               data-course-id={course.courseId}
                               aria-selected={isInspected}
-                              onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input, label')) setInspectedCourseId(course.courseId) }}
+                              onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input, label, [role="checkbox"]')) setInspectedCourseId(course.courseId) }}
                               data-state={isSelected ? 'selected' : undefined}
                               className={`academic-preparation__row ${
                                 isInspected ? 'academic-preparation__row--inspected' : ''
@@ -514,7 +519,6 @@ export function AcademicPreparationCourses({
                                   />
                                 </Label>
                               </TableCell>
-                              <TableCell>{course.cycle !== undefined ? course.cycle : '—'}</TableCell>
                               <TableCell className="academic-preparation__td-course">
                                 <div className="academic-preparation__course-cell">
                                   <Button type="button" variant="link" className="planning-table-name" aria-label={`Inspeccionar ${course.courseId}`} aria-expanded={isInspected} onClick={() => setInspectedCourseId(course.courseId)}>{course.name}</Button>
@@ -537,8 +541,8 @@ export function AcademicPreparationCourses({
                                   className="academic-preparation__num-input"
                                 />
                               </TableCell>
-                              <TableCell>{demandRow?.baseDemand ?? '—'}</TableCell>
-                              <TableCell>{demandRow?.suggestedSections ?? '—'}</TableCell>
+                              {demandEstimate && <TableCell>{demandRow?.baseDemand ?? '—'}</TableCell>}
+                              {demandEstimate && <TableCell>{demandRow?.suggestedSections ?? '—'}</TableCell>}
                               <TableCell className="academic-preparation__td-capacity">
                                 <Input
                                   type="number"
@@ -554,7 +558,6 @@ export function AcademicPreparationCourses({
                                 />
                               </TableCell>
                               <TableCell>{computedSections}</TableCell>
-
                             </TableRow>
                           )
                         })}
@@ -627,9 +630,9 @@ export function AcademicPreparationCourses({
                 <div className="academic-preparation__modal-header">
                   <div>
                     <DialogTitle asChild>
-                      <h4 className="academic-preparation__modal-title">
+                      <h2 className="academic-preparation__modal-title">
                         Edición en lote de cursos seleccionados
-                      </h4>
+                      </h2>
                     </DialogTitle>
                     <p className="academic-preparation__modal-subtitle">
                       Se aplicará exclusivamente a los {selectedCourses.length} cursos seleccionados.
@@ -641,7 +644,8 @@ export function AcademicPreparationCourses({
                     aria-label="Cerrar ventana de edición en lote"
                     onClick={handleCloseBulkModal}
                   >
-                    ✕ Cerrar
+                    <X className="size-3.5" aria-hidden="true" />
+                    <span>Cerrar</span>
                   </Button>
                 </div>
 

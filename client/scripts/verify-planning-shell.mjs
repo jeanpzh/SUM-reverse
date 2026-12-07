@@ -87,7 +87,7 @@ try {
         const element = document.querySelector(selector)
         return element ? getComputedStyle(element) : null
       }
-      const heading = computed('.page-title h2')
+      const heading = computed('.page-title :is(h1, h2)')
       return {
         planningRoots: document.querySelectorAll('.planning-root').length,
         mains: document.querySelectorAll('main').length,

@@ -1,11 +1,11 @@
-import { validateAcademicNormativeRequest, validateAcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
-import type { AcademicNormativeRequest, AcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
+import { validateAcademicAssistantRequest, validateAcademicAssistantResponse, validateAcademicNormativeRequest, validateAcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
+import type { AcademicAssistantRequest, AcademicAssistantResponse, AcademicNormativeRequest, AcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
 import { ACADEMIC_API, ACADEMIC_REVISION, ACADEMIC_ROUTE, validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAdvisorResponse, validateAcademicCatalog, validateAcademicDemandEstimate, validateAcademicDemandRequest, validateAcademicProposal, validateAcademicRequest, validateAcademicDraftList, validateAcademicDraftResume, validateAcademicDraftSaveRequest, validateAcademicSavedDraft, validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicPublication, validateAcademicPublicationList } from '../../../shared/programacion-academica-api.mjs'
 import type { AcademicAdjustment, AcademicAdvisorRequest, AcademicAdvisorResponse, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicInterval, AcademicDraftList, AcademicDraftResume, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewSubmission, AcademicReviewDecision, AcademicReleasePreview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest } from '../../../shared/programacion-academica-api.mjs'
 import { planningDefaults as getPlanningDefaults, PLANNING_LIMITS, syntheticTeachingMetadata, validatePlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
 import type { PlanningPeriod, PlanningPolicy } from '../../../shared/academic-planning-policy.mjs'
 
-export type { AcademicAdvisorBottleneck, AcademicAdvisorPatch, AcademicAdvisorRecommendation, AcademicAdvisorResponse, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest } from '../../../shared/programacion-academica-api.mjs'
+export type { AcademicAdvisorBottleneck, AcademicAdvisorPatch, AcademicAdvisorRecommendation, AcademicAdvisorResponse, AcademicAssistantAuditCheck, AcademicAssistantAuditStatus, AcademicAssistantClarification, AcademicAssistantConstraint, AcademicAssistantConversationContext, AcademicAssistantEntityRef, AcademicAssistantNormativeAudit, AcademicAssistantResponseV1, AcademicAssistantResponseV2, AcademicAssistantReviewContext, AcademicAssistantReviewObservation, AcademicAssistantTraceStepV2, AcademicAssistantOption, AcademicAssistantRequest, AcademicAssistantResponse, AcademicAssistantTraceStep, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicTeacherReview } from '../../../shared/programacion-academica-api.mjs'
 export { PLANNING_LIMITS, syntheticTeachingMetadata }
 export type { PlanningPeriod, PlanningPolicy }
 
@@ -196,6 +196,23 @@ export async function fetchAcademicProposalAdvice(proposalId: string, expectedEd
   if (body.proposalId !== proposalId || body.editVersion !== expectedEditVersion) {
     throw new TypeError('El análisis corresponde a otra versión de la propuesta. Vuelve a consultar al consejero.')
   }
+  return body
+}
+
+export async function fetchAcademicAssistantTurn(
+  request: AcademicAssistantRequest,
+  fetchImpl: typeof fetch = globalThis.fetch,
+  signal?: AbortSignal,
+): Promise<AcademicAssistantResponse> {
+  validateAcademicAssistantRequest(request)
+  const body = await readJson(await fetchImpl(`${ACADEMIC_API}/asistente/turnos`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    credentials: 'omit',
+    signal,
+    body: JSON.stringify(request),
+  }))
+  validateAcademicAssistantResponse(body, request)
   return body
 }
 

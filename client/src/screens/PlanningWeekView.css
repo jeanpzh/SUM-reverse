@@ -91,14 +91,22 @@
 .planning-week__day-col-header {
   flex: 1 1 0%;
   min-width: 130px;
-  padding: calc(var(--planning-spacing) * 2);
-  text-align: center;
+  padding: calc(var(--planning-spacing) * 2) 12px;
+  text-align: left;
   font-size: var(--planning-text-base);
   font-weight: 600;
   color: var(--planning-text);
   border-right: 1px solid var(--planning-border);
   box-sizing: border-box;
   white-space: nowrap;
+}
+
+.planning-week__day-label-sticky {
+  position: sticky;
+  left: 72px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .planning-week__day-count {
@@ -518,22 +526,22 @@
 .planning-week__component { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 100%; font-size: var(--planning-text-sm); font-weight: 600; line-height: 1.5; color: var(--planning-text); }
 .planning-week__components .planning-week__component { padding: 0 4px; border-radius: 4px; background: var(--planning-selected); }
 .planning-week__component-dot { width: 5px; height: 5px; border-radius: 2px; background: var(--planning-muted); flex: 0 0 auto; }
-.planning-week__component[data-kind='theory'] .planning-week__component-dot { background: #749cb9; }
-.planning-week__component[data-kind='practice'] .planning-week__component-dot { background: #7fa68c; }
-.planning-week__component[data-kind='lab'] .planning-week__component-dot { background: #b39b6f; }
-.planning-week__components .planning-week__component[data-kind='theory'] { background: color-mix(in srgb, #749cb9 13%, var(--planning-surface)); }
-.planning-week__components .planning-week__component[data-kind='practice'] { background: color-mix(in srgb, #7fa68c 13%, var(--planning-surface)); }
-.planning-week__components .planning-week__component[data-kind='lab'] { background: color-mix(in srgb, #b39b6f 13%, var(--planning-surface)); }
+.planning-week__component[data-kind='theory'] .planning-week__component-dot { background: var(--planning-kind-theory); }
+.planning-week__component[data-kind='practice'] .planning-week__component-dot { background: var(--planning-kind-practice); }
+.planning-week__component[data-kind='lab'] .planning-week__component-dot { background: var(--planning-kind-lab); }
+.planning-week__components .planning-week__component[data-kind='theory'] { background: color-mix(in srgb, var(--planning-kind-theory) 13%, var(--planning-surface)); }
+.planning-week__components .planning-week__component[data-kind='practice'] { background: color-mix(in srgb, var(--planning-kind-practice) 13%, var(--planning-surface)); }
+.planning-week__components .planning-week__component[data-kind='lab'] { background: color-mix(in srgb, var(--planning-kind-lab) 13%, var(--planning-surface)); }
 .planning-week__component-duration { font-weight: 400; color: var(--planning-muted); font-variant-numeric: tabular-nums; }
 .planning-root .planning-week__day-filter-bar { padding: 6px 12px; gap: 6px; }
 .planning-root .planning-week__day-filter-pills [data-slot='button'] { font-size: var(--planning-text-sm); min-height: 32px; padding: 3px 7px; }
 .planning-week__grid-wrapper { max-height: 760px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .planning-week__header-row { min-height: 38px; align-items: stretch; }
-.planning-week__day-col-header { display: flex; align-items: center; justify-content: center; font-size: var(--planning-text-sm); }
+.planning-week__day-col-header { display: flex; align-items: center; justify-content: flex-start; font-size: var(--planning-text-sm); }
 .planning-week__time-label { font-size: var(--planning-text-sm); }
-.planning-week__block { padding: 7px; border-left: 3px solid var(--planning-muted); gap: 4px; border-radius: 5px; }
-.planning-week__block:hover { background: var(--planning-selected); }
-.planning-week__block--selected, .planning-week__block--proposed-preview { border-left-color: var(--planning-primary); }
+.planning-week__block { padding: 7px; border: 1px solid var(--planning-border); gap: 4px; border-radius: 6px; }
+.planning-week__block:hover { background: var(--planning-selected); border-color: var(--planning-muted); }
+.planning-week__block--selected, .planning-week__block--proposed-preview { border-color: var(--planning-primary); box-shadow: inset 0 0 0 1px var(--planning-primary); }
 .planning-week__block-course { font-size: var(--planning-text-sm); line-height: 1.4; }
 .planning-week__block-section { font-size: var(--planning-text-sm); }
 .planning-week__block-time { color: var(--planning-text); font-size: var(--planning-text-sm); }

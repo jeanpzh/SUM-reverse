@@ -93,6 +93,11 @@ function toggleId(prev: string[], id: string) {
   return prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
 }
 
+function formatWeeklyHours(minutes: number) {
+  const hours = minutes / 60
+  return Number.isInteger(hours) ? `${hours} h/sem` : `${hours.toFixed(1)} h/sem`
+}
+
 function InclusionBadge({ isIncluded, isLocal }: { isIncluded: boolean; isLocal: boolean }) {
   const mod = isIncluded ? 'included' : isLocal ? 'local' : 'reference'
   return (
@@ -513,7 +518,7 @@ export function AcademicResourceEditor({
                 Seleccionar visibles
               </Button>
               <Button variant="outline" type="button" disabled={selectedIds.length === 0} onClick={deselectVisible}>
-                Deseleccionar visibles
+                Quitar selección
               </Button>
               {isTeachers ? (
                 <Button variant="link" type="button" onClick={addTeacher}
@@ -549,10 +554,10 @@ export function AcademicResourceEditor({
                 <TableHeader>
                   <TableRow>
                     <TableHead className="academic-resource-table__td-checkbox">
-                      <Input type="checkbox" className="academic-resource-workbench__native-checkbox"
+                      <Checkbox
                         aria-label={isTeachers ? 'Seleccionar todos los docentes visibles' : 'Seleccionar todos los ambientes visibles'}
                         checked={visibleItems.length > 0 && visibleItems.every((i) => selectedIds.includes(i.id))}
-                        onChange={(e) => (e.currentTarget.checked ? selectAllVisible() : deselectVisible())}
+                        onCheckedChange={(checked) => (checked === true ? selectAllVisible() : deselectVisible())}
                       />
                     </TableHead>
                     <TableHead>Nombre</TableHead>
@@ -579,13 +584,15 @@ export function AcademicResourceEditor({
                     const isInspected = inspectedTeacherId === teacher.id
                     const assignedMinutes = calculateAssignedTeacherMinutes(proposal, teacher.id)
                     return (
-                      <TableRow key={teacher.id} aria-selected={isInspected} data-state={isSelected ? 'selected' : undefined}
-                        onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input, label')) openInspector('teachers', teacher.id) }}
-                        className={`${isSelected ? 'academic-resource-workbench__row--selected' : ''} ${isInspected ? 'academic-resource-workbench__row--inspected' : ''}`}>
+                      <TableRow key={teacher.id} data-state={isSelected ? 'selected' : undefined}
+                        onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input, label, [role="checkbox"]')) openInspector('teachers', teacher.id) }}
+                        className={`cursor-pointer ${isSelected ? 'academic-resource-workbench__row--selected' : ''} ${isInspected ? 'academic-resource-workbench__row--inspected' : ''}`}>
                         <TableCell className="academic-resource-table__td-checkbox">
-                          <Input type="checkbox" className="academic-resource-workbench__native-checkbox"
-                            aria-label={`Seleccionar docente ${teacher.name}`} checked={isSelected}
-                            onChange={() => setSelectedTeacherIds((p) => toggleId(p, teacher.id))} />
+                          <Checkbox
+                            aria-label={`Seleccionar docente ${teacher.name}`}
+                            checked={isSelected}
+                            onCheckedChange={() => setSelectedTeacherIds((p) => toggleId(p, teacher.id))}
+                          />
                         </TableCell>
                         <TableCell>
                           <Button type="button" variant="link" className="planning-table-name"
@@ -602,10 +609,10 @@ export function AcademicResourceEditor({
                         </TableCell>
                         <TableCell>
                           {teacher.maxWeeklyMinutes !== null
-                            ? <span>{teacher.maxWeeklyMinutes} min</span>
+                            ? <span title={`${teacher.maxWeeklyMinutes} min/semana`}>{formatWeeklyHours(teacher.maxWeeklyMinutes)}</span>
                             : <span className="academic-resource-table__status"><CircleAlert size={16} aria-hidden="true" />Sin configurar</span>}
                         </TableCell>
-                        <TableCell><span>{assignedMinutes !== null ? `${assignedMinutes} min` : '—'}</span></TableCell>
+                        <TableCell><span title={assignedMinutes !== null ? `${assignedMinutes} min/semana` : undefined}>{assignedMinutes !== null ? formatWeeklyHours(assignedMinutes) : '—'}</span></TableCell>
                         <TableCell>
                           <span className="academic-resource-table__availability"
                             title={teacher.availability?.map(formatAcademicInterval).join(' · ') || formatAvailabilitySummary(teacher.availability)}>
@@ -618,13 +625,15 @@ export function AcademicResourceEditor({
                     const isSelected = selectedRoomIds.includes(room.id)
                     const isInspected = inspectedRoomId === room.id
                     return (
-                      <TableRow key={room.id} aria-selected={isInspected} data-state={isSelected ? 'selected' : undefined}
-                        onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input, label')) openInspector('rooms', room.id) }}
-                        className={`${isSelected ? 'academic-resource-workbench__row--selected' : ''} ${isInspected ? 'academic-resource-workbench__row--inspected' : ''}`}>
+                      <TableRow key={room.id} data-state={isSelected ? 'selected' : undefined}
+                        onClick={(event) => { if (!(event.target as HTMLElement).closest('button, input, label, [role="checkbox"]')) openInspector('rooms', room.id) }}
+                        className={`cursor-pointer ${isSelected ? 'academic-resource-workbench__row--selected' : ''} ${isInspected ? 'academic-resource-workbench__row--inspected' : ''}`}>
                         <TableCell className="academic-resource-table__td-checkbox">
-                          <Input type="checkbox" className="academic-resource-workbench__native-checkbox"
-                            aria-label={`Seleccionar ambiente ${room.name}`} checked={isSelected}
-                            onChange={() => setSelectedRoomIds((p) => toggleId(p, room.id))} />
+                          <Checkbox
+                            aria-label={`Seleccionar ambiente ${room.name}`}
+                            checked={isSelected}
+                            onCheckedChange={() => setSelectedRoomIds((p) => toggleId(p, room.id))}
+                          />
                         </TableCell>
                         <TableCell>
                           <Button type="button" variant="link" className="planning-table-name"
@@ -648,7 +657,7 @@ export function AcademicResourceEditor({
                   })}
                   {visibleItems.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={8} className="academic-resource-workbench__empty">
+                      <TableCell colSpan={7} className="academic-resource-workbench__empty">
                         {(isTeachers ? unifiedTeachers.length : unifiedRooms.length) === 0
                           ? `No hay ${isTeachers ? 'docentes' : 'ambientes'} disponibles en el catálogo ni en el borrador.`
                           : `No se encontraron ${isTeachers ? 'docentes' : 'ambientes'} con los filtros y búsqueda aplicados.`}
@@ -668,9 +677,9 @@ export function AcademicResourceEditor({
                 <div className="academic-resource-workbench__inspector-header">
                   <div>
                     <SheetTitle asChild>
-                      <h5 className="academic-resource-workbench__inspector-title">
+                      <h2 className="academic-resource-workbench__inspector-title">
                         {isTeachers ? (inspectedTeacher!.name || inspectedTeacher!.id) : (inspectedRoom!.name || inspectedRoom!.id)}
-                      </h5>
+                      </h2>
                     </SheetTitle>
                     <p className="academic-resource-workbench__inspector-subtitle">
                       {isTeachers

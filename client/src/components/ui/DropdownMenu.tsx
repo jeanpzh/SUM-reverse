@@ -17,7 +17,7 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-[var(--planning-radius-control)] border border-[var(--planning-border)] bg-[var(--planning-surface)] p-1 text-[var(--planning-text)] shadow-lg animate-in fade-in-80',
+          'z-50 min-w-[8rem] overflow-hidden rounded-[var(--planning-radius-control)] border border-[var(--planning-border)] bg-[var(--planning-surface)] p-1 text-[var(--planning-text)] shadow-lg',
           className
         )}
         {...props}

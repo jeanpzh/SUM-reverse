@@ -396,12 +396,14 @@ export function PlanningWeekView({
                 className="planning-week__day-col-header"
                 style={{ minWidth: `${colMinWidthPx}px`, flexGrow: Math.max(1, Math.round(colMinWidthPx / 160)) }}
               >
-                <span className="planning-week__day-name">{dayNamesFull[day]}</span>
-                {dayBlocks.length > 0 && (
-                  <span className="planning-week__day-count" aria-hidden="true">
-                    · {dayBlocks.length}
-                  </span>
-                )}
+                <span className="planning-week__day-label-sticky">
+                  <span className="planning-week__day-name">{dayNamesFull[day]}</span>
+                  {dayBlocks.length > 0 && (
+                    <span className="planning-week__day-count" aria-hidden="true">
+                      · {dayBlocks.length}
+                    </span>
+                  )}
+                </span>
               </div>
             ))}
           </div>
@@ -616,7 +618,7 @@ export function PlanningWeekView({
               return (
                 <section key={day} className="planning-week__agenda-day-group" aria-label={dayNamesFull[day]}>
                   <header className="planning-week__agenda-day-header">
-                    <h4 className="planning-week__agenda-day-title">{dayNamesFull[day]}</h4>
+                    <h3 className="planning-week__agenda-day-title">{dayNamesFull[day]}</h3>
                     <Badge variant="outline" className="planning-week__agenda-day-count">
                       {dayBlocks.length} {dayBlocks.length === 1 ? 'bloque' : 'bloques'}
                     </Badge>
@@ -675,7 +677,6 @@ export function PlanningWeekView({
                             className={`planning-week__agenda-card ${
                               isSelected ? 'planning-week__agenda-card--selected' : ''
                             } ${isBeingEdited ? 'planning-week__agenda-card--current' : ''}`}
-                            onClick={() => onSelectSection(block.sectionId)}
                           >
                             {isBeingEdited && (
                               <Badge variant="outline" className="planning-week__placement-tag planning-week__placement-tag--current">

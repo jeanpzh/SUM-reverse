@@ -102,30 +102,33 @@ export const interactionScenarios = [
     await page.getByRole('dialog',{name:'Consejero de planificación',exact:true}).waitFor({state:'hidden'})
     assert.equal(await advisor.isEnabled(),true)
   }],
-  ['responsive-open-rail-does-not-silently-block-workspace',async ({page,record}) => {
-    // A breakpoint transition closes the assistant; opening a modal needs an explicit command.
+  ['responsive-floating-assistant-keeps-workspace-accessible',async ({page,record}) => {
     await generate(page,true)
     await page.locator('#planning-toggle-chat').click()
     const observations=[]
     for(const width of [1280,1100,1024,900,720,390,1440]){
       await page.setViewportSize({width,height:850})
-      const modal=page.getByRole('dialog',{name:'Asistente normativo',exact:true})
-      if(width<1280)await page.locator('#planning-rail').waitFor({state:'hidden'})
-      else if(width===1280)await page.locator('#planning-rail').waitFor()
-      else await page.waitForFunction(()=>document.querySelector('#planning-toggle-chat')?.getAttribute('aria-expanded')==='false')
-      observations.push({width,modalAfterResize:await modal.isVisible(),bodyPointerEvents:await page.evaluate(()=>document.body.style.pointerEvents),advisorAccessibleCount:await page.getByRole('button',{name:'Consultar consejero',exact:true}).count()})
+      const window=page.getByRole('dialog',{name:'Asistente normativo',exact:true})
+      observations.push({width,windowVisible:await window.isVisible(),modal:await window.getAttribute('aria-modal'),
+        bodyPointerEvents:await page.evaluate(()=>document.body.style.pointerEvents),
+        advisorAccessibleCount:await page.getByRole('button',{name:'Consultar consejero',exact:true}).count()})
     }
     record({resizeMatrix:observations})
-    assert.equal(observations.every(row=>!row.modalAfterResize),true,'Resizing an open rail should not open a blocking modal without explicit intent (UX finding)')
+    assert.ok(observations.every(row=>row.windowVisible && row.modal==='false' && row.bodyPointerEvents!=='none' && row.advisorAccessibleCount===1))
   }],
   ['mobile-menu-assistant-close-and-focus',async ({page}) => {
     await closeChat(page)
     await page.setViewportSize({width:390,height:844})
     const toggle=page.locator('#planning-toggle-chat')
     await toggle.click()
-    const modal=page.getByRole('dialog',{name:'Asistente normativo',exact:true})
-    await modal.waitFor()
-    await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'})
+    const window=page.getByRole('dialog',{name:'Asistente normativo',exact:true})
+    await window.waitFor()
+    await page.keyboard.press('Escape');await window.waitFor({state:'hidden'})
+    const pill=page.locator('.planning-copilot').getByRole('button',{name:'Abrir asistente normativo',exact:true})
+    assert.equal(await pill.evaluate(el=>el===document.activeElement),true)
+    await pill.press('Enter')
+    await window.getByRole('button',{name:'Cerrar asistente',exact:true}).click()
+    await window.waitFor({state:'hidden'})
     assert.equal(await toggle.evaluate(el=>el===document.activeElement),true)
     await nav(page,'preparacion','cursos')
     assert.equal(await page.getByRole('region',{name:'Tabla de cursos para planificación',exact:true}).isVisible(),true)

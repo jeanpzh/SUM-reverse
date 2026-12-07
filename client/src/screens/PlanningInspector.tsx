@@ -93,7 +93,7 @@ export function PlanningInspector({
   const dayNamesFull = ['—', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
   const sLabel = academicSectionLabel(proposal, section.sectionId)
 
-  const title = <h4 className="planning-inspector__title">{section.courseName} · Sección {sLabel}</h4>
+  const title = <h2 className="planning-inspector__title">{section.courseName} · Sección {sLabel}</h2>
   const body = (<>
         <div className="planning-inspector__header">
           <div className="planning-inspector__heading-info">
@@ -120,11 +120,11 @@ export function PlanningInspector({
           >
             <header className="academic-scheduling__manual-heading">
               <div>
-                <h4 id="academic-scheduling-manual-review">
-                  Editar horario · {activeBlock.courseName} · Sección {sLabel}
-                </h4>
+                <h3 id="academic-scheduling-manual-review">
+                  Ajustar bloque horario
+                </h3>
                 <p>
-                  El ajuste usa los recursos originales de esta propuesta. Las preferencias ordenan alternativas, pero no garantizan un óptimo global.
+                  Duración conservada: {formatAcademicDuration(activeBlock.durationMinutes)} (solo lectura).
                 </p>
               </div>
               {sectionBlocks.length > 1 && (
@@ -175,19 +175,8 @@ export function PlanningInspector({
               </div>
 
               <p className="academic-scheduling__manual-preview">
-                Vista previa: {dayNamesFull[editingBlock.day]} {formatAcademicMinute(editingBlock.startMinute)}–{editingBlock.startMinute + activeBlock.durationMinutes <= 1440 ? formatAcademicMinute(editingBlock.startMinute + activeBlock.durationMinutes) : 'fuera del día'} · duración conservada {formatAcademicDuration(activeBlock.durationMinutes)}.{section.deliveryMode === 'split' ? ' Cambiar docente modifica la responsabilidad de toda la sección; los demás bloques mantienen sus horarios.' : ' Se conserva el bloque continuo completo.'}
+                Vista previa: {dayNamesFull[editingBlock.day]} {formatAcademicMinute(editingBlock.startMinute)}–{editingBlock.startMinute + activeBlock.durationMinutes <= 1440 ? formatAcademicMinute(editingBlock.startMinute + activeBlock.durationMinutes) : 'fuera del día'} · {formatAcademicDuration(activeBlock.durationMinutes)}.{section.deliveryMode === 'split' ? ' Cambiar docente aplica a toda la sección.' : ' Se conserva el bloque continuo.'}
               </p>
-
-              <Label>
-                Duración (solo lectura)
-                <Input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={formatAcademicDuration(activeBlock.durationMinutes)}
-                  aria-label={`Duración ${activeBlock.sectionId}`}
-                />
-              </Label>
 
               <Label>
                 Docente responsable
@@ -301,7 +290,7 @@ export function PlanningInspector({
             {sectionBlocks.length > 0 && (
               <div className="planning-inspector__section">
                 <div className="planning-inspector__section-header">
-                  <h5 className="planning-inspector__section-title">Bloques asignados</h5>
+                  <h3 className="planning-inspector__section-title">Bloques asignados</h3>
                   <Button variant="outline"
                     type="button"
                     className="planning-inspector__edit-trigger "
@@ -371,7 +360,7 @@ export function PlanningInspector({
                   })}
                 </ul>
 
-                <h4 className="planning-inspector__section-title">Restricciones de planificación</h4>
+                <h3 className="planning-inspector__section-title">Restricciones de planificación</h3>
                 <ul className="planning-inspector__constraints-list">
                   <li>Capacidad mínima: <strong>{section.capacity}</strong></li>
                   {requiresLab && <li>Ambiente requerido: <strong>Laboratorio</strong></li>}
@@ -387,9 +376,9 @@ export function PlanningInspector({
 
                 {eligibleTeachers.length > 0 && (
                   <div className="planning-inspector__availability not-typeset">
-                    <h6 className="planning-inspector__avail-title">
+                    <h4 className="planning-inspector__avail-title">
                       Disponibilidad ({eligibleTeachers[0].name})
-                    </h6>
+                    </h4>
                     <p className="planning-inspector__avail-summary">
                       {formatAvailabilitySummary(eligibleTeachers[0].availability)} · Disponible
                     </p>
@@ -420,7 +409,6 @@ export function PlanningInspector({
         aria-label={`Inspector de sección ${sLabel}`}
         aria-describedby={undefined}
         showCloseButton={false}
-        onOpenAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
       >
         {body}

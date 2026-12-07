@@ -20,16 +20,16 @@
 .sum-enrollment__totals div { display: flex; gap: 0.3rem; padding: 0.75rem 1rem; border: 1px solid #b8daff; border-radius: 0.35rem; background: #cce5ff; color: #004085; font-size: 0.75rem; font-weight: 600; }
 .sum-enrollment__totals dd { margin: 0; }
 .sum-enrollment__execute { display: flex; justify-content: center; margin-top: 1rem; }
-.sum-enrollment__execute-button { padding: 0.6rem 1.2rem; border: 0; border-radius: 0.25rem; background: #28c76f; color: #fff; font-weight: 600; }
-.sum-enrollment__execute-button:disabled { opacity: 0.55; }
-.sum-button { padding: 0.45rem 0.9rem; border: 0; border-radius: 0.25rem; font-weight: 600; }
-.sum-button--success { background: #28c76f; color: #fff; }
-.sum-button--danger { background: #ea5455; color: #fff; }
+.sum-enrollment__execute-button { padding: 0.6rem 1.2rem; border: 0; border-radius: 0.25rem; background: #157347; color: #fff; font-weight: 600; cursor: pointer; }
+.sum-enrollment__execute-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.sum-button { padding: 0.45rem 0.9rem; border: 0; border-radius: 0.25rem; font-weight: 600; cursor: pointer; }
+.sum-button--success { background: #157347; color: #fff; }
+.sum-button--danger { background: #b91c1c; color: #fff; }
 .sum-button--light { background: #f1f1f1; color: #4b4b4b; }
-.sum-button:disabled { opacity: 0.8; }
+.sum-button:disabled { opacity: 0.8; cursor: not-allowed; }
 .sum-section-dialog__course { display: grid; gap: 0.15rem; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 0.35rem; background: var(--color-sum-accent-soft); font-size: 0.75rem; }
 .sum-section-dialog__course strong { color: var(--color-sum-accent); }
-.sum-section-dialog__schedule-toggle { width: 1.2rem; height: 1.2rem; border: 0; border-radius: 50%; background: #28c76f; color: #fff; line-height: 1; }
+.sum-section-dialog__schedule-toggle { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; background: #157347; color: #fff; line-height: 1; cursor: pointer; }
 .sum-section-dialog__actions { display: flex; justify-content: center; gap: 0.5rem; padding: 1rem; border-top: 1px solid var(--color-sum-border); }
 .course-schedule-dialog.sum-section-dialog[open] { display: flex; flex-direction: column; width: min(740px, calc(100vw - 28px)); overflow: hidden; }
 .sum-section-dialog > header, .sum-section-dialog > footer { flex-shrink: 0; }

@@ -7,7 +7,7 @@
 
 .planning-fetch-loading__bar {
   display: inline-block;
-  background: var(--planning-border, rgba(255, 255, 255, 0.12));
+  background: var(--planning-border, var(--color-sum-border, #dce4ee));
   border-radius: 4px;
   vertical-align: middle;
 }
@@ -66,7 +66,7 @@
   justify-content: space-between;
   align-items: flex-start;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--planning-border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--planning-border, var(--color-sum-border, #dce4ee));
 }
 
 .planning-fetch-loading__page-nav {
@@ -107,7 +107,7 @@
 
 .planning-fetch-loading__cards article {
   padding: 16px;
-  border: 1px solid var(--planning-border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--planning-border, var(--color-sum-border, #dce4ee));
   border-radius: 8px;
 }
 

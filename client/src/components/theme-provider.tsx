@@ -36,19 +36,29 @@ export function ThemeProvider({
 
   useEffect(() => {
     const root = window.document.documentElement
-
-    root.classList.remove('light', 'dark')
-
-    if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-
-      root.classList.add(systemTheme)
-      root.dataset.theme = systemTheme
-      return
+    const apply = (resolved: 'light' | 'dark') => {
+      root.classList.remove('light', 'dark')
+      root.classList.add(resolved)
+      root.dataset.theme = resolved
     }
 
-    root.classList.add(theme)
-    root.dataset.theme = theme
+    if (theme === 'system') {
+      const media = window.matchMedia('(prefers-color-scheme: dark)')
+      const sync = () => apply(media.matches ? 'dark' : 'light')
+      sync()
+      media.addEventListener('change', sync)
+      return () => {
+        media.removeEventListener('change', sync)
+        root.classList.remove('light', 'dark')
+        delete root.dataset.theme
+      }
+    }
+
+    apply(theme)
+    return () => {
+      root.classList.remove('light', 'dark')
+      delete root.dataset.theme
+    }
   }, [theme])
 
   const value = {

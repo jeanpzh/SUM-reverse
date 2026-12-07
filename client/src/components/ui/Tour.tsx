@@ -117,6 +117,13 @@ export function Tour({
         setOpen(false)
         return
       }
+      const active = document.activeElement
+      if (
+        active instanceof HTMLElement &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)
+      ) {
+        return
+      }
       const next = getTourArrowKeyRequest(e.key, dir, value)
       if (next !== null) {
         e.preventDefault()
@@ -169,7 +176,7 @@ export function TourSpotlight({ className, ...props }: React.ComponentProps<'div
     <div
       data-slot="tour-spotlight"
       onClick={() => setOpen(false)}
-      className={cn('fixed inset-0 z-50 bg-black/50', className)}
+      className={cn('fixed inset-0 z-[1010] bg-black/50', className)}
       {...props}
     />
   )
@@ -182,7 +189,7 @@ export function TourSpotlightRing({ className, ...props }: React.ComponentProps<
   return (
     <div
       data-slot="tour-spotlight-ring"
-      className={cn('pointer-events-none fixed z-50 rounded-md ring-2 ring-[var(--planning-accent)]', className)}
+      className={cn('pointer-events-none fixed z-[1010] rounded-md ring-2 ring-[var(--planning-focus-ring)]', className)}
       style={{
         top: targetRect.top - pad,
         left: targetRect.left - pad,
@@ -198,35 +205,70 @@ export function TourStep({
   target,
   className,
   children,
+  onKeyDown,
   ...props
 }: React.ComponentProps<'div'> & { target: string }) {
   const { setTargetSelector } = useTourCtx()
   const { refs, floatingStyles } = useFloating({
-    placement: 'bottom-start',
-    middleware: [offset(12), flip(), shift({ padding: 12 })],
+    strategy: 'fixed',
+    placement: 'right-start',
+    middleware: [
+      offset(12),
+      flip({ fallbackPlacements: ['bottom-start', 'top-start', 'left-start'] }),
+      shift({ padding: 12, crossAxis: true }),
+    ],
     whileElementsMounted: autoUpdate,
   })
   const floatingNodeRef = React.useRef<HTMLDivElement | null>(null)
 
   React.useLayoutEffect(() => {
     setTargetSelector(target)
-    refs.setFloating(floatingNodeRef.current)
+    const node = floatingNodeRef.current
+    refs.setFloating(node)
     const el = document.querySelector(target)
     if (el instanceof HTMLElement) refs.setReference(el)
+    node?.focus({ preventScroll: true })
     return () => {
       refs.setFloating(null)
       setTargetSelector(null)
     }
   }, [target, setTargetSelector, refs])
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || event.key !== 'Tab') return
+    const node = floatingNodeRef.current
+    if (!node) return
+    const focusables = [...node.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )]
+    if (!focusables.length) {
+      event.preventDefault()
+      node.focus()
+      return
+    }
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === node)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
   return (
     <div
       ref={floatingNodeRef}
       data-slot="tour-step"
+      role="dialog"
+      aria-modal="true"
       tabIndex={-1}
       style={floatingStyles}
+      onKeyDown={handleKeyDown}
       className={cn(
-        'z-50 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-lg border border-solid border-[var(--planning-border)] bg-[var(--planning-surface)] p-4 text-[var(--planning-text)] shadow-lg outline-none',
+        'z-[1011] flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-lg border border-solid border-[var(--planning-border)] bg-[var(--planning-surface)] p-4 text-[var(--planning-text)] shadow-lg outline-none',
         className,
       )}
       {...props}

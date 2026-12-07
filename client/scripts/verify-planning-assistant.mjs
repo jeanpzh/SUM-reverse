@@ -26,6 +26,7 @@ try {
     try {
       await page.goto(`${base.origin}/local/programacion-academica`, { waitUntil: 'networkidle' })
       await page.locator('#planning-page-title').waitFor({ timeout: 45000 })
+      if (name.startsWith('chat-')) await page.locator('#planning-toggle-chat').click()
       await scenario({ page, base: base.origin })
       assert.deepEqual(errors, [])
       results.push({ name, passed: true })

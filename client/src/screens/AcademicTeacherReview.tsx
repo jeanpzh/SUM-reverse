@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CircleAlert, CircleCheck, Clock } from 'lucide-react'
+import { CircleAlert, CircleCheck, Clock, Sparkles } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../components/ui/Button'
 import { NativeSelect } from '../components/ui/NativeSelect'
@@ -24,11 +24,12 @@ type Props = {
   error: string | null
   onSubmit: () => void
   onRespond: (teacherId: string, decision: 'conformity' | 'changes-requested', observation: string) => void
+  onResolveObservations?: () => void
 }
 
 const statusLabels = { pending: 'Pendiente', conformity: 'Conforme', 'changes-requested': 'Observó cambios', outdated: 'Desactualizado' } as const
 
-export function AcademicTeacherReview({ primaryActionId, review, proposal, draftId, draftVersion, derivedState, dirty, busy, error, onSubmit, onRespond }: Props) {
+export function AcademicTeacherReview({ primaryActionId, review, proposal, draftId, draftVersion, derivedState, dirty, busy, error, onSubmit, onRespond, onResolveObservations }: Props) {
   const [role, setRole] = useState<'school' | 'teacher'>('school')
   const [teacherId, setTeacherId] = useState('')
   const [observation, setObservation] = useState('')
@@ -61,7 +62,25 @@ export function AcademicTeacherReview({ primaryActionId, review, proposal, draft
       </>}
       <small>Revisión simulada{review ? ` · ronda ${review.round} · versión ${draftVersion}` : ''}</small>
     </div>
-    {!review && <p className="academic-teacher-review__empty">{emptyMessage}</p>}
+    {!review && (
+      <section className="academic-teacher-review__section" aria-label="Requisitos previos para revisión docente">
+        <p className="academic-teacher-review__empty">{emptyMessage}</p>
+        <ul className="planning-preparation-summary__list">
+          <li className="planning-preparation-summary__row" data-ready={hasSchedule}>
+            {hasSchedule ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
+            <span>1. Horario completo generado</span>
+          </li>
+          <li className="planning-preparation-summary__row" data-ready={Boolean(draftId && draftVersion && !dirty)}>
+            {draftId && draftVersion && !dirty ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
+            <span>2. Borrador guardado sin cambios pendientes</span>
+          </li>
+          <li className="planning-preparation-summary__row" data-ready={false}>
+            <Clock size={16} aria-hidden="true" />
+            <span>3. Enviar propuesta a revisión docente</span>
+          </li>
+        </ul>
+      </section>
+    )}
     {teachers.length > 0 && <section className="academic-teacher-review__section" aria-labelledby="academic-review-teachers-title">
       <h3 id="academic-review-teachers-title">Docentes</h3>
       <div className="academic-teacher-review__table-wrap"><Table stickyHeader aria-label="Estado de revisión por docente">
@@ -75,7 +94,7 @@ export function AcademicTeacherReview({ primaryActionId, review, proposal, draft
         </TableRow>)}</TableBody>
       </Table></div>
     </section>}
-    <div className="academic-teacher-review__toolbar">
+    {review && <div className="academic-teacher-review__toolbar">
       <div className="academic-teacher-review__field"><Label htmlFor="academic-review-role">Vista simulada</Label>
         <NativeSelect id="academic-review-role" aria-label="Rol simulado de revisión" value={role} onChange={(event) => setRole(event.currentTarget.value as 'school' | 'teacher')}>
           <option value="school">Escuela</option><option value="teacher">Docente</option>
@@ -89,9 +108,15 @@ export function AcademicTeacherReview({ primaryActionId, review, proposal, draft
           {teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.teacherId}>{teacher.teacherName} · {statusLabels[teacher.status]}</option>)}
         </NativeSelect>
       </div>}
-    </div>
+    </div>}
     {dirty && review && <p className="academic-teacher-review__warning" role="status">Revisión guardada, cambios locales pendientes. Guarda el horario antes de enviar o responder; el estado no refleja todavía la edición actual.</p>}
     {role === 'school' && <div className="academic-teacher-review__actions">
+      {counts['changes-requested'] > 0 && !dirty && !busy && onResolveObservations && (
+        <Button type="button" onClick={onResolveObservations}>
+          <Sparkles size={15} aria-hidden="true" />
+          Resolver observaciones con asistente ({counts['changes-requested']})
+        </Button>
+      )}
       {primaryActionId !== 'submit-review' && enabled && hasSchedule && <Button variant="outline" type="button"
         onClick={onSubmit}>Enviar a revisión</Button>}
       <Button variant="ghost" asChild><Link to="/local/programacion-academica" search={{ etapa: 'horario' }}>Editar horario</Link></Button>

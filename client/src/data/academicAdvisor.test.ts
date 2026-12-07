@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { ACADEMIC_API } from '../../../shared/programacion-academica-api.mjs'
 import type { AcademicAdvisorResponse } from './academicScheduling.ts'
 import { defaultAcademicAdvisorSelection, fetchAcademicProposalAdvice, hasCurrentAdvisorImpact } from './academicScheduling.ts'
-import { createPlanningSession, initialPlanningSessionState, reducePlanningSession } from './planningSession.ts'
+import { createPlanningSession, buildPlanningWorkspace, initialPlanningSessionState, reducePlanningSession } from './planningSession.ts'
 
 // Independently constructed synthetic advisor records. No services or private datasets.
 const advice: AcademicAdvisorResponse = {
@@ -149,4 +149,128 @@ test('teacher load increase is never selected by default even in a legacy respon
     patch: { kind: 'increase_teacher_load', adjustments: [{ teacherId: 'SYN', previousMaxWeeklyMinutes: 60, nextMaxWeeklyMinutes: 120 }] },
   }] }
   assert.deepEqual(defaultAcademicAdvisorSelection(legacy), ['enable-afternoon'])
+})
+
+test('restrict_teacher_availability, restrict_course_window, and preserve_existing_assignments flow cleanly into regeneration without polluting saved workspace', async () => {
+  const catalog = {
+    revision: 'PA-DEMO-1',
+    courses: [{
+      courseId: 'SYN1',
+      name: 'Algorítmica Sintética',
+      estimatedDemand: 40,
+      targetCapacity: 40,
+      weeklySessions: [{ id: 'SYN1-T', durationMinutes: 120 }],
+    }],
+    teachers: [{
+      id: 'T-1',
+      name: 'Docente Sintético Uno',
+      courseIds: ['SYN1'],
+      maxWeeklyMinutes: 600,
+      availability: [{ day: 1, startMinute: 480, endMinute: 1320 }, { day: 2, startMinute: 480, endMinute: 1320 }],
+    }],
+    rooms: [{
+      id: 'R-1',
+      name: 'Aula 101',
+      capacity: 45,
+      availability: [{ day: 1, startMinute: 480, endMinute: 1320 }, { day: 2, startMinute: 480, endMinute: 1320 }],
+    }],
+    windows: [{ day: 1, startMinute: 480, endMinute: 1320 }, { day: 2, startMinute: 480, endMinute: 1320 }],
+    startStepMinutes: 60,
+    maxExplorations: 100,
+  }
+  let state = reducePlanningSession(initialPlanningSessionState(), { type: 'catalog/succeeded', catalog })
+  state = reducePlanningSession(state, { type: 'selectCourses', courseIds: ['SYN1'] })
+  state = reducePlanningSession(state, {
+    type: 'updateResources',
+    value: { teachers: catalog.teachers, rooms: catalog.rooms },
+  })
+  state.proposal = {
+    proposalId: 'prop-1',
+    editVersion: 1,
+    createdAt: '2026-12-06T00:00:00.000Z',
+    expiresAt: '2026-12-06T01:00:00.000Z',
+    status: 'complete',
+    sections: [{ sectionId: 'SYN1-S1', courseId: 'SYN1', courseName: 'Algorítmica Sintética', capacity: 40, deliveryMode: 'continuous' }],
+    assignments: [{
+      sessionId: 'SYN1-S1-T',
+      sectionId: 'SYN1-S1',
+      courseId: 'SYN1',
+      courseName: 'Algorítmica Sintética',
+      teacherId: 'T-1',
+      teacherName: 'Docente Sintético Uno',
+      roomId: 'R-1',
+      roomName: 'Aula 101',
+      day: 1,
+      startMinute: 480,
+      endMinute: 600,
+    }],
+    pending: [],
+    diagnostics: [],
+    coverageComplete: true,
+    counts: { sections: 1, requiredSessions: 1, scheduledSessions: 1 },
+    stats: { exploredCandidates: 1, candidateVisits: 1, backtracks: 0, limitReason: null },
+  }
+
+  state.draft = {
+    ...state.draft,
+    review: {
+      round: 1,
+      submittedVersion: 1,
+      submittedAt: '2026-12-06T00:00:00.000Z',
+      teachers: [{
+        teacherId: 'T-1',
+        teacherName: 'Docente Sintético Uno',
+        fingerprint: 'a'.repeat(64),
+        status: 'conformity',
+        observation: '',
+        decisionVersion: 2,
+        decidedAt: '2026-12-06T00:01:00.000Z',
+      }],
+      history: [{
+        type: 'submitted',
+        version: 1,
+        round: 1,
+        at: '2026-12-06T00:00:00.000Z',
+        teacherId: null,
+        decision: null,
+        observation: '',
+        fingerprint: null,
+      }],
+    },
+  }
+  const capturedRequests: import('./academicScheduling.ts').AcademicRequest[] = []
+  const { defaultPlanningSessionClient } = await import('./planningSession.ts')
+  const session = createPlanningSession({
+    ...defaultPlanningSessionClient,
+    createProposal: async (request) => {
+      capturedRequests.push(request)
+      return { ...state.proposal!, proposalId: 'prop-2', editVersion: 0 }
+    },
+  }, state)
+
+  const applied = await session.commands.applyAdvisorPatchesAndRegenerate([
+    { kind: 'restrict_teacher_availability', teacherId: 'T-1', blockedIntervals: [{ day: 1, startMinute: 480, endMinute: 780 }] },
+    { kind: 'restrict_course_window', courseIds: ['SYN1'], allowedDays: [2], minStartMinute: 480, maxEndMinute: 780 },
+    { kind: 'preserve_existing_assignments' },
+  ], { proposalId: 'prop-1', editVersion: 1 })
+
+  assert.equal(applied, true)
+  const capturedRequest = capturedRequests[0]
+  assert.ok(capturedRequest)
+  assert.equal(capturedRequest.preserveExistingAssignments, true)
+  assert.deepEqual(capturedRequest.priorityPreserveTeacherIds, ['T-1'])
+  assert.equal(capturedRequest.existingAssignments?.length, 1)
+  assert.equal(capturedRequest.existingAssignments?.[0]?.sessionId, 'SYN1-S1-T')
+  assert.deepEqual(capturedRequest.demands[0]?.windowConstraint, { allowedDays: [2], minStartMinute: 480, maxEndMinute: 780 })
+  assert.deepEqual(capturedRequest.resources?.teachers[0]?.availability, [
+    { day: 1, startMinute: 780, endMinute: 1320 },
+    { day: 2, startMinute: 480, endMinute: 1320 },
+  ])
+
+  const workspace = buildPlanningWorkspace(session.getState())
+  assert.deepEqual(workspace.request.demands[0]?.windowConstraint, { allowedDays: [2], minStartMinute: 480, maxEndMinute: 780 })
+  assert.equal('preserveExistingAssignments' in workspace.request, false)
+  assert.equal('existingAssignments' in workspace.request, false)
+  assert.equal('priorityPreserveTeacherIds' in workspace.request, false)
+  session.dispose()
 })

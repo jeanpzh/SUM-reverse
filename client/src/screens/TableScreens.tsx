@@ -110,7 +110,7 @@ function Programming({ response }: { response: ApiResponseMap['programacion'] })
           <tbody>
             {matching.length ? matching.map(({ course, value, cycleLabel }, index) => <Fragment key={`${course.codAsignatura}-${course.codSeccion}-${index}`}>
               {matching[index - 1]?.course.ciclo !== course.ciclo &&
-                <tr key={`cycle-${index}`}><th scope="colgroup" colSpan={8}>{cycleLabel}</th></tr>}
+                <tr key={`cycle-${index}`}><th scope="rowgroup" colSpan={8}>{cycleLabel}</th></tr>}
               <tr key={`course-${course.codAsignatura}-${course.codSeccion}-${index}`}>
                 {[...value.slice(0, -1),
                   <button className="schedule-button" aria-label={`Horarios de ${course.desAsignatura}, sección ${course.codSeccion}`}

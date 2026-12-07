@@ -14,7 +14,7 @@
 }
 
 .planning-root [data-sonner-toast][data-type='success'] [data-icon] {
-  color: var(--planning-primary);
+  color: var(--planning-success);
 }
 
 .planning-root [data-sonner-toast][data-type='error'] [data-icon] {

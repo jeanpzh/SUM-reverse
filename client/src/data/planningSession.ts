@@ -25,12 +25,19 @@ import { measureAdvisorOutcome, type AdvisorOutcome } from './advisorOutcome.ts'
 // Confirmations for discarding unsaved changes (resume, fork, period defaults) stay in the view: commands never
 // open dialogs.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { validateAcademicRequest, validateAcademicResources, validateAcademicWorkspace } from '../../../shared/programacion-academica-api.mjs'
+import {
+  mergeCourseWindowConstraint,
+  subtractAcademicIntervals,
+  validateAcademicRequest,
+  validateAcademicResources,
+  validateAcademicWorkspace,
+} from '../../../shared/programacion-academica-api.mjs'
 import type {
-  AcademicAdjustment, AcademicAdvisorPatch, AcademicAllocationPolicy, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest,
-  AcademicDemandSourceId, AcademicDraftList, AcademicDraftResume, AcademicDraftSaveRequest, AcademicDraftState,
-  AcademicPlanningResources, AcademicProposal, AcademicPublicationRequest, AcademicRequest, AcademicReviewDecision,
-  AcademicReviewSubmission, AcademicSavedDraft, AcademicTeacherReview, AcademicWorkspace,
+  AcademicAdjustment, AcademicAdvisorPatch, AcademicAllocationPolicy, AcademicCatalog, AcademicCourseWindowConstraint,
+  AcademicDemandEstimate, AcademicDemandRequest, AcademicDemandSourceId, AcademicDraftList, AcademicDraftResume,
+  AcademicDraftSaveRequest, AcademicDraftState, AcademicPlanningResources, AcademicProposal, AcademicPublicationRequest,
+  AcademicRequest, AcademicReviewDecision, AcademicReviewSubmission, AcademicSavedDraft, AcademicSeedAssignment,
+  AcademicTeacherReview, AcademicWorkspace,
 } from '../../../shared/programacion-academica-api.mjs'
 import {
   PLANNING_LIMITS, academicPlanningErrorMessage, academicSectionCoverage, adjustAcademicProposal, aggregateAcademicBlocks, approveAcademicDraft,
@@ -96,6 +103,7 @@ export interface PlanningSessionState {
   capacities: Record<string, string>
   patterns: Record<string, string>
   deliveryModes: Record<string, 'continuous' | 'split'>
+  courseWindowConstraints: Record<string, AcademicCourseWindowConstraint>
   resources: AcademicPlanningResources
   demandSourceId: AcademicDemandSourceId
   demandEstimate: AcademicDemandEstimate | null
@@ -119,7 +127,7 @@ export interface PlanningSessionState {
 export function initialPlanningSessionState(): PlanningSessionState {
   return {
     catalog: null, period: '2027-I', policy: null, allocationPolicy: 'preferences', selectedCourses: [],
-    demands: {}, capacities: {}, patterns: {}, deliveryModes: {}, resources: { teachers: [], rooms: [] },
+    demands: {}, capacities: {}, patterns: {}, deliveryModes: {}, courseWindowConstraints: {}, resources: { teachers: [], rooms: [] },
     demandSourceId: 'existing-regular-v1', demandEstimate: null, demandBaseRequest: null,
     proposal: null, advisorOutcome: null, proposalResources: null, editingBlock: null,
     draft: { id: null, version: null, title: 'Propuesta SISTEMAS 2027-I', state: 'draft', savedState: 'draft', review: undefined },
@@ -232,6 +240,9 @@ function hydrate(state: PlanningSessionState, draft: AcademicSavedDraft, message
     capacities: { ...state.capacities, ...Object.fromEntries(demands.map((item) => [item.courseId, String(item.targetCapacity ?? '')])) },
     patterns: { ...state.patterns, ...Object.fromEntries(demands.flatMap((item) => item.patternId ? [[item.courseId, item.patternId]] : [])) },
     deliveryModes: { ...state.deliveryModes, ...Object.fromEntries(demands.map((item) => [item.courseId, item.deliveryMode ?? 'continuous'])) },
+    courseWindowConstraints: Object.fromEntries(
+      demands.flatMap((item) => item.windowConstraint ? [[item.courseId, structuredClone(item.windowConstraint)]] : []),
+    ),
     demandSourceId: config.demandSourceId,
     demandBaseRequest: config.demandBaseRequest,
     demandEstimate: draft.demandBase,
@@ -310,6 +321,9 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
       let nextResources = cloneResources(state.resources)
       let nextPolicy: PlanningPolicy | null = state.policy ? { ...state.policy } : null
       const nextDeliveryModes = { ...state.deliveryModes }
+      const nextWindowConstraints: Record<string, AcademicCourseWindowConstraint> = Object.fromEntries(
+        Object.entries(state.courseWindowConstraints).map(([cid, wc]) => [cid, structuredClone(wc)]),
+      )
       const defaultWindows = [1, 2, 3, 4, 5].map((day) => ({ day, startMinute: 480, endMinute: 1320 }))
 
       for (const patch of event.patches) {
@@ -368,6 +382,31 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
             teachers: [...nextResources.teachers, ...addedTeachers],
             rooms: [...nextResources.rooms, ...addedRooms],
           }
+        } else if (patch.kind === 'restrict_teacher_availability') {
+          nextResources = {
+            ...nextResources,
+            teachers: nextResources.teachers.map((teacher) => {
+              if (teacher.id !== patch.teacherId) return teacher
+              const availability = subtractAcademicIntervals(teacher.availability, patch.blockedIntervals)
+              const preferences = teacher.preferences !== undefined
+                ? subtractAcademicIntervals(teacher.preferences, patch.blockedIntervals)
+                : undefined
+              return {
+                ...teacher,
+                availability,
+                ...(preferences !== undefined ? { preferences } : {}),
+              }
+            }),
+          }
+        } else if (patch.kind === 'restrict_course_window') {
+          const constraintPatch: AcademicCourseWindowConstraint = {
+            ...(patch.allowedDays !== undefined ? { allowedDays: patch.allowedDays } : {}),
+            ...(patch.minStartMinute !== undefined ? { minStartMinute: patch.minStartMinute } : {}),
+            ...(patch.maxEndMinute !== undefined ? { maxEndMinute: patch.maxEndMinute } : {}),
+          }
+          for (const courseId of patch.courseIds) {
+            nextWindowConstraints[courseId] = mergeCourseWindowConstraint(nextWindowConstraints[courseId], constraintPatch)
+          }
         }
       }
       return {
@@ -375,6 +414,7 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
         resources: nextResources,
         policy: nextPolicy,
         deliveryModes: nextDeliveryModes,
+        courseWindowConstraints: nextWindowConstraints,
       }
     }
     case 'applyPeriodDefaults': {
@@ -382,7 +422,7 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
       const defaults = createAcademicPlanningDefaults(state.catalog, event.period)
       const next = markDirty(invalidateProposal(invalidateDemand(state)), true)
       return { ...next, period: event.period, policy: { ...(state.policy ?? defaults.planningPolicy), period: event.period },
-        demands: defaults.demands, capacities: defaults.capacities }
+        demands: defaults.demands, capacities: defaults.capacities, courseWindowConstraints: {} }
     }
     case 'setTitle':
       return { ...markDirty(state), draft: { ...state.draft, title: event.title } }
@@ -533,6 +573,9 @@ function requestBase(state: PlanningSessionState, catalog: AcademicCatalog, blan
       targetCapacity: toNumber(state.capacities[course.courseId]),
       ...(state.patterns[course.courseId] ? { patternId: state.patterns[course.courseId] } : {}),
       deliveryMode: state.deliveryModes[course.courseId] ?? 'continuous',
+      ...(state.courseWindowConstraints[course.courseId]
+        ? { windowConstraint: structuredClone(state.courseWindowConstraints[course.courseId]) }
+        : {}),
     })),
     allocationPolicy: state.allocationPolicy,
     resources: cloneResources(state.resources),
@@ -715,8 +758,42 @@ export function createPlanningSession(client: PlanningSessionClient = defaultPla
         throw new Error('La propuesta cambió. Consulta y simula de nuevo antes de aplicar recomendaciones.')
       }
       const before = state.proposal
+      const preservePatch = patches.find(
+        (p): p is Extract<AcademicAdvisorPatch, { kind: 'preserve_existing_assignments' }> => p.kind === 'preserve_existing_assignments',
+      )
+      let generateOptions: {
+        existingAssignments?: AcademicSeedAssignment[]
+        preserveExistingAssignments?: boolean
+        priorityPreserveTeacherIds?: string[]
+      } | undefined
+      if (preservePatch && before && before.assignments.length > 0) {
+        const manualSet = preservePatch.preserveManualOnly
+          ? new Set(before.manuallyAdjustedSectionIds ?? [])
+          : null
+        const existingAssignments: AcademicSeedAssignment[] = before.assignments
+          .filter((item) => manualSet === null || manualSet.has(item.sectionId))
+          .map(({ sessionId, sectionId, teacherId, roomId, day, startMinute, endMinute }) => ({
+            sessionId,
+            sectionId,
+            teacherId,
+            roomId,
+            day,
+            startMinute,
+            endMinute,
+          }))
+        const conformingTeacherIds = (state.draft.review?.teachers ?? [])
+          .filter((t) => t.status === 'conformity')
+          .map((t) => t.teacherId)
+        if (existingAssignments.length > 0) {
+          generateOptions = {
+            preserveExistingAssignments: true,
+            existingAssignments,
+            ...(conformingTeacherIds.length > 0 ? { priorityPreserveTeacherIds: conformingTeacherIds } : {}),
+          }
+        }
+      }
       dispatch({ type: 'applyAdvisorPatches', patches })
-      const applied = await commands.generate()
+      const applied = await commands.generate(generateOptions)
       if (applied && before && state.proposal) {
         dispatch({ type: 'advisor/applied', outcome: measureAdvisorOutcome(before, state.proposal, patches.length) })
       }
@@ -757,14 +834,28 @@ export function createPlanningSession(client: PlanningSessionClient = defaultPla
       }
     },
 
-    async generate() {
+    async generate(options?: {
+      existingAssignments?: AcademicSeedAssignment[]
+      preserveExistingAssignments?: boolean
+      priorityPreserveTeacherIds?: string[]
+    }) {
       const catalog = state.catalog
       if (!catalog) return false
       dispatch({ type: 'generate/started' })
       const token = state.intents.proposal
       const base = requestBase(state, catalog, true)
       try {
-        const request = state.policy ? buildAcademicPlanningRequest(base, state.policy) : base
+        const baseRequest = state.policy ? buildAcademicPlanningRequest(base, state.policy) : base
+        const request = options?.preserveExistingAssignments && options.existingAssignments?.length
+          ? {
+              ...baseRequest,
+              preserveExistingAssignments: true,
+              existingAssignments: options.existingAssignments,
+              ...(options.priorityPreserveTeacherIds?.length
+                ? { priorityPreserveTeacherIds: options.priorityPreserveTeacherIds }
+                : {}),
+            }
+          : baseRequest
         validateAcademicResources(request.resources)
         const proposal = await client.createProposal(request)
         dispatch({ type: 'generate/succeeded', token, proposal, resources: request.resources })

@@ -6,7 +6,7 @@ import type { StudentSummaryData } from '../data/adapters'
 export function PageTitle({ children }: { children: ReactNode }) {
   return (
     <article className="page-title">
-      <h2>{children}</h2>
+      <h1>{children}</h1>
     </article>
   )
 }

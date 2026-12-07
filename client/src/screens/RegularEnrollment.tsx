@@ -133,6 +133,10 @@ function LocalProfileEnrollmentScreen() {
   const [intentionImportBusy, setIntentionImportBusy] = useState(false)
   const [intentionImportNotice, setIntentionImportNotice] = useState<Notice | null>(null)
   const [intentionImportIssues, setIntentionImportIssues] = useState<E3ImportIssue[]>([])
+  const [pendingIntentionImport, setPendingIntentionImport] = useState<{
+    selection: MatriculaRegularChoice[]
+    issues: E3ImportIssue[]
+  } | null>(null)
   const [storage] = useState(browserStorage)
   const [flow] = useState(() => createSubmissionFlow({ api: createMatriculaRegularApi({ mode: 'local', publicAccess: import.meta.env.VITE_SUM_SIMULATOR === '1' }), storage }))
   const navigate = useNavigate()
@@ -153,6 +157,7 @@ function LocalProfileEnrollmentScreen() {
   const invalidateIntentionImport = useCallback(() => {
     intentionImportTokenRef.current += 1
     intentionImportControllerRef.current?.abort()
+    setPendingIntentionImport(null)
     intentionImportControllerRef.current = null
     intentionImportIdentityRef.current = null
     setIntentionImportBusy(false)
@@ -349,9 +354,11 @@ function LocalProfileEnrollmentScreen() {
       const choicesExist = result.selection.every((choice) => offeredCourses.get(choice.courseId)?.sections
         .some((section) => section.sectionId === choice.sectionId))
       if (!choicesExist) throw new Error('La respuesta incluye cursos o secciones que no están en la oferta activa; se conserva la selección actual.')
-      if (selectedChoicesRef.current.length > 0
-        && !window.confirm('Cargar la intención reemplazará toda la selección actual de matrícula. ¿Continuar?')) return
       if (!requestIsCurrent()) return
+      if (selectedChoicesRef.current.length > 0) {
+        setPendingIntentionImport({ selection: result.selection, issues: result.issues })
+        return
+      }
       updateSelectedChoices(result.selection)
       setIntentionImportIssues(result.issues)
       setIntentionImportNotice({ tone: 'info', message: `Se cargaron ${result.selection.length} sección(es) compatibles de la intención. Revisa la selección antes de continuar.` })
@@ -519,6 +526,21 @@ function LocalProfileEnrollmentScreen() {
         <SumAlertDialog kind="success"
           actions={<button type="button" className="sum-button sum-button--light" disabled>REDIRECCIONANDO...</button>}>
           <p><strong>La Matrícula se registró exitosamente. Lo estamos redireccionando a su reporte de matrícula.</strong></p>
+        </SumAlertDialog>
+      )}
+      {pendingIntentionImport && (
+        <SumAlertDialog kind="warning" onDismiss={() => setPendingIntentionImport(null)}
+          actions={<>
+            <button type="button" className="sum-button sum-button--danger" onClick={() => setPendingIntentionImport(null)}>CANCELAR</button>
+            <button type="button" className="sum-button sum-button--success" onClick={() => {
+              const next = pendingIntentionImport
+              setPendingIntentionImport(null)
+              updateSelectedChoices(next.selection)
+              setIntentionImportIssues(next.issues)
+              setIntentionImportNotice({ tone: 'info', message: `Se cargaron ${next.selection.length} sección(es) compatibles de la intención. Revisa la selección antes de continuar.` })
+            }}>REEMPLAZAR</button>
+          </>}>
+          <p>Cargar la intención reemplazará toda la selección actual de matrícula. ¿Continuar?</p>
         </SumAlertDialog>
       )}
       {rejectedOutcome && (
