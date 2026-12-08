@@ -1,0 +1,989 @@
+{
+  "commitSha": "b62f94316abec053f41d74a6b99eb1d9edadb9c2",
+  "provider": "disabled",
+  "metric": {
+    "questionCount": 14,
+    "citationCount": 23,
+    "citationsWithoutBackingFragment": 0,
+    "shareWithoutBackingFragment": 0
+  },
+  "observations": [
+    {
+      "id": "2026-11-10-unknown",
+      "request": {
+        "question": "¿Cuál es la carga lectiva máxima?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "unknown"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Cuál es la carga lectiva máxima?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "unknown"
+        },
+        "status": "not-determined",
+        "answer": "Falta precisar el régimen docente para buscar disposiciones específicas que puedan corresponder a esta consulta. No se puede aplicar una regla de docentes ordinarios a todos los regímenes.",
+        "retrievalMode": "lexical-only",
+        "citations": [],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Régimen contratado o desconocido: no aplicar límites de docentes ordinarios."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Precisa el régimen docente (ordinario o contratado) y su dedicación; después verifica la norma específica del periodo."
+      },
+      "citations": []
+    },
+    {
+      "id": "2026-11-10-ordinary",
+      "request": {
+        "question": "¿Cuál es la carga lectiva máxima?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Cuál es la carga lectiva máxima?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Los casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad. [final-tercera]\n\nPara el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas [art-7]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "final-tercera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Final TERCERA",
+            "page": 7,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "TERCERA. Los casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "art-7",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 7",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 7. Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. La actividad lectiva está constituida por las sesiones de aprendizaje que se realizan dentro del aula, taller, laboratorio u otro espacio formativo según el contenido de los sílabos, y durante el periodo académico (semestral o anual). Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-primera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria PRIMERA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "PRIMERA. A los docentes ordinarios que al 31 de diciembre del año precedente se encuentren en el “Registro Nacional de Investigadores en Ciencia y Tecnología” (RENACYT), en el régimen anual o semestral, se les asignará un curso por año académico o un mínimo de seis (6) horas lectivas semanales/ semestrales. Las horas no lectivas de estos docentes investigadores podrán ser cubiertas íntegramente dentro de las actividades de investigación señaladas en el Art. 15 del presente reglamento. Esta reducción depende de que el docente cuente con registro RENACYT vigente y con constancia vigente de Docente Investigador emitida por el VRIP, así como de los requerimientos de su participación en la actividad lectiva.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-segunda",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria SEGUNDA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "SEGUNDA. Los docentes ordinarios que se encuentren cursando estudios en un programa de maestría o doctorado en la UNMSM o en otra universidad local, sin licencia, se les podrá asignar una carga lectiva máxima de 10 horas lectivas semanales/semestrales durante el periodo académico de sus estudios de posgrado. Las horas no lectivas de estos docentes, adicionales a la preparación de clases, tutoría y asesoría de tesis o trabajo de suficiencia profesional, serán cubiertas íntegramente con su tesis para la obtención del respectivo grado académico.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Verifica la vigencia y la dedicación docente; para exceder el máximo, revisa la solicitud y autorización exigidas por las disposiciones citadas."
+      },
+      "citations": [
+        {
+          "id": "final-tercera",
+          "backed": true
+        },
+        {
+          "id": "art-7",
+          "backed": true
+        },
+        {
+          "id": "comp-primera",
+          "backed": true
+        },
+        {
+          "id": "comp-segunda",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "tc-limit",
+      "request": {
+        "question": "¿Cuál es el máximo de horas lectivas semanales de un docente ordinario a tiempo completo y qué debe hacer para superar ese máximo?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Cuál es el máximo de horas lectivas semanales de un docente ordinario a tiempo completo y qué debe hacer para superar ese máximo?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas [art-7]\n\nLos casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad. [final-tercera]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-7",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 7",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 7. Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. La actividad lectiva está constituida por las sesiones de aprendizaje que se realizan dentro del aula, taller, laboratorio u otro espacio formativo según el contenido de los sílabos, y durante el periodo académico (semestral o anual). Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "final-tercera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Final TERCERA",
+            "page": 7,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "TERCERA. Los casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-primera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria PRIMERA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "PRIMERA. A los docentes ordinarios que al 31 de diciembre del año precedente se encuentren en el “Registro Nacional de Investigadores en Ciencia y Tecnología” (RENACYT), en el régimen anual o semestral, se les asignará un curso por año académico o un mínimo de seis (6) horas lectivas semanales/ semestrales. Las horas no lectivas de estos docentes investigadores podrán ser cubiertas íntegramente dentro de las actividades de investigación señaladas en el Art. 15 del presente reglamento. Esta reducción depende de que el docente cuente con registro RENACYT vigente y con constancia vigente de Docente Investigador emitida por el VRIP, así como de los requerimientos de su participación en la actividad lectiva.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-segunda",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria SEGUNDA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "SEGUNDA. Los docentes ordinarios que se encuentren cursando estudios en un programa de maestría o doctorado en la UNMSM o en otra universidad local, sin licencia, se les podrá asignar una carga lectiva máxima de 10 horas lectivas semanales/semestrales durante el periodo académico de sus estudios de posgrado. Las horas no lectivas de estos docentes, adicionales a la preparación de clases, tutoría y asesoría de tesis o trabajo de suficiencia profesional, serán cubiertas íntegramente con su tesis para la obtención del respectivo grado académico.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Verifica la vigencia y la dedicación docente; para exceder el máximo, revisa la solicitud y autorización exigidas por las disposiciones citadas."
+      },
+      "citations": [
+        {
+          "id": "art-7",
+          "backed": true
+        },
+        {
+          "id": "final-tercera",
+          "backed": true
+        },
+        {
+          "id": "comp-primera",
+          "backed": true
+        },
+        {
+          "id": "comp-segunda",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "tc-paraphrase",
+      "request": {
+        "question": "Quiero ponerle catorce horas semanales de clases a un profesor nombrado a tiempo completo. ¿Puedo hacerlo directamente?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "Quiero ponerle catorce horas semanales de clases a un profesor nombrado a tiempo completo. ¿Puedo hacerlo directamente?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas [art-7]\n\nLos casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad. [final-tercera]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-7",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 7",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 7. Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. La actividad lectiva está constituida por las sesiones de aprendizaje que se realizan dentro del aula, taller, laboratorio u otro espacio formativo según el contenido de los sílabos, y durante el periodo académico (semestral o anual). Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "final-tercera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Final TERCERA",
+            "page": 7,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "TERCERA. Los casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-primera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria PRIMERA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "PRIMERA. A los docentes ordinarios que al 31 de diciembre del año precedente se encuentren en el “Registro Nacional de Investigadores en Ciencia y Tecnología” (RENACYT), en el régimen anual o semestral, se les asignará un curso por año académico o un mínimo de seis (6) horas lectivas semanales/ semestrales. Las horas no lectivas de estos docentes investigadores podrán ser cubiertas íntegramente dentro de las actividades de investigación señaladas en el Art. 15 del presente reglamento. Esta reducción depende de que el docente cuente con registro RENACYT vigente y con constancia vigente de Docente Investigador emitida por el VRIP, así como de los requerimientos de su participación en la actividad lectiva.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-segunda",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria SEGUNDA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "SEGUNDA. Los docentes ordinarios que se encuentren cursando estudios en un programa de maestría o doctorado en la UNMSM o en otra universidad local, sin licencia, se les podrá asignar una carga lectiva máxima de 10 horas lectivas semanales/semestrales durante el periodo académico de sus estudios de posgrado. Las horas no lectivas de estos docentes, adicionales a la preparación de clases, tutoría y asesoría de tesis o trabajo de suficiencia profesional, serán cubiertas íntegramente con su tesis para la obtención del respectivo grado académico.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Verifica la vigencia y la dedicación docente; para exceder el máximo, revisa la solicitud y autorización exigidas por las disposiciones citadas."
+      },
+      "citations": [
+        {
+          "id": "art-7",
+          "backed": true
+        },
+        {
+          "id": "final-tercera",
+          "backed": true
+        },
+        {
+          "id": "comp-primera",
+          "backed": true
+        },
+        {
+          "id": "comp-segunda",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "academic-hour",
+      "request": {
+        "question": "¿Cuántos minutos dura la hora lectiva en FISI? ¿Puedo asumir que son 60?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Cuántos minutos dura la hora lectiva en FISI? ¿Puedo asumir que son 60?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Una hora de actividad lectiva tiene una duración de cuarenta y cinco (45), cincuenta (50) o sesenta (60) minutos cronológicos. Cada Consejo de Facultad definirá la duración de la hora académica dentro de los rangos indicados. [art-8]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-8",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 8",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 8. Una hora de actividad lectiva tiene una duración de cuarenta y cinco (45), cincuenta (50) o sesenta (60) minutos cronológicos. Cada Consejo de Facultad definirá la duración de la hora académica dentro de los rangos indicados. Para efectos del cómputo de horas lectivas, el SUM se encargará de establecer, en el sistema correspondiente, la equivalencia de la hora lectiva como hora cronológica",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Falta el acuerdo del Consejo de Facultad de FISI que fija la duración; compruébalo antes de usar una equivalencia."
+      },
+      "citations": [
+        {
+          "id": "art-8",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "approval",
+      "request": {
+        "question": "¿Quién aprueba las actividades lectivas y mediante qué documento se formalizan?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Quién aprueba las actividades lectivas y mediante qué documento se formalizan?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "La aprobación de las actividades lectivas y no lectivas son aprobadas por el Consejo de Facultad, se formaliza con la resolución respectiva. [art-6]\n\nEl decano presenta el Plan de Actividades Docentes (Anexo II) de los departamentos académicos al Consejo de Facultad para su aprobación, emisión y publicación de la respectiva resolución decanal. [art-26]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-6",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 6",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 6. Los docentes ordinarios cumplen sus actividades lectivas y no lectivas en la Facultad. La aprobación de las actividades lectivas y no lectivas son aprobadas por el Consejo de Facultad, se formaliza con la resolución respectiva. La carga académica en las unidades de posgrado o en otras dependencias de la UNMSM que sean autofinanciadas y que otorguen pago por el dictado de clases no se considerarán parte de la carga lectiva o no lectiva. Excepcionalmente, cuando no se reciba monto adicional alguno por labores académicas o dictar clases, las cargas académicas en las unidades de posgrado o en otras dependencias de la UNMSM sin derecho a retribución adicional se considerarán como carga lectiva del docente hasta un máximo del 50% del total de horas asignadas",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "art-26",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 26",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 26. El decano presenta el Plan de Actividades Docentes (Anexo II) de los departamentos académicos al Consejo de Facultad para su aprobación, emisión y publicación de la respectiva resolución decanal.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Revisa la resolución de aprobación del Consejo de Facultad y su correspondencia con las actividades y el periodo consultados."
+      },
+      "citations": [
+        {
+          "id": "art-6",
+          "backed": true
+        },
+        {
+          "id": "art-26",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "postgraduate",
+      "request": {
+        "question": "Un docente ordinario cursa una maestría sin licencia. ¿Hay un límite especial de clases para él?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "Un docente ordinario cursa una maestría sin licencia. ¿Hay un límite especial de clases para él?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Los docentes ordinarios que se encuentren cursando estudios en un programa de maestría o doctorado en la UNMSM o en otra universidad local, sin licencia, se les podrá asignar una carga lectiva máxima de 10 horas lectivas semanales/semestrales durante el periodo académico de sus estudios de posgrado. Las horas no lectivas de estos docentes, adicionales a la preparación de clases, tutoría y asesoría de tesis o trabajo de suficiencia profesional, serán cubiertas íntegramente con su tesis para la obtención del respectivo grado académico. [comp-segunda]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "comp-segunda",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria SEGUNDA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "SEGUNDA. Los docentes ordinarios que se encuentren cursando estudios en un programa de maestría o doctorado en la UNMSM o en otra universidad local, sin licencia, se les podrá asignar una carga lectiva máxima de 10 horas lectivas semanales/semestrales durante el periodo académico de sus estudios de posgrado. Las horas no lectivas de estos docentes, adicionales a la preparación de clases, tutoría y asesoría de tesis o trabajo de suficiencia profesional, serán cubiertas íntegramente con su tesis para la obtención del respectivo grado académico.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Comprueba los estudios y la situación de licencia del docente, y la vigencia de la disposición para el periodo."
+      },
+      "citations": [
+        {
+          "id": "comp-segunda",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "renacyt",
+      "request": {
+        "question": "¿Basta con estar en RENACYT para reducir la carga lectiva o necesito una constancia adicional?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Basta con estar en RENACYT para reducir la carga lectiva o necesito una constancia adicional?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "A los docentes ordinarios que al 31 de diciembre del año precedente se encuentren en el “Registro Nacional de Investigadores en Ciencia y Tecnología” (RENACYT), en el régimen anual o semestral, se les asignará un curso por año académico o un mínimo de seis (6) horas lectivas semanales/ semestrales. Esta reducción depende de que el docente cuente con registro RENACYT vigente y con constancia vigente de Docente Investigador emitida por el VRIP, así como de los requerimientos de su participación en la actividad lectiva. [comp-primera]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "comp-primera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria PRIMERA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "PRIMERA. A los docentes ordinarios que al 31 de diciembre del año precedente se encuentren en el “Registro Nacional de Investigadores en Ciencia y Tecnología” (RENACYT), en el régimen anual o semestral, se les asignará un curso por año académico o un mínimo de seis (6) horas lectivas semanales/ semestrales. Las horas no lectivas de estos docentes investigadores podrán ser cubiertas íntegramente dentro de las actividades de investigación señaladas en el Art. 15 del presente reglamento. Esta reducción depende de que el docente cuente con registro RENACYT vigente y con constancia vigente de Docente Investigador emitida por el VRIP, así como de los requerimientos de su participación en la actividad lectiva.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Verifica el registro RENACYT y la constancia vigente del VRIP, los requerimientos lectivos y la vigencia de la disposición."
+      },
+      "citations": [
+        {
+          "id": "comp-primera",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "paid-postgraduate",
+      "request": {
+        "question": "¿Las clases de posgrado por las que recibo un pago adicional cuentan en mi carga lectiva ordinaria?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Las clases de posgrado por las que recibo un pago adicional cuentan en mi carga lectiva ordinaria?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "La carga académica en las unidades de posgrado o en otras dependencias de la UNMSM que sean autofinanciadas y que otorguen pago por el dictado de clases no se considerarán parte de la carga lectiva o no lectiva. Excepcionalmente, cuando no se reciba monto adicional alguno por labores académicas o dictar clases, las cargas académicas en las unidades de posgrado o en otras dependencias de la UNMSM sin derecho a retribución adicional se considerarán como carga lectiva del docente hasta un máximo del 50% del total de horas asignadas [art-6]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-6",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 6",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 6. Los docentes ordinarios cumplen sus actividades lectivas y no lectivas en la Facultad. La aprobación de las actividades lectivas y no lectivas son aprobadas por el Consejo de Facultad, se formaliza con la resolución respectiva. La carga académica en las unidades de posgrado o en otras dependencias de la UNMSM que sean autofinanciadas y que otorguen pago por el dictado de clases no se considerarán parte de la carga lectiva o no lectiva. Excepcionalmente, cuando no se reciba monto adicional alguno por labores académicas o dictar clases, las cargas académicas en las unidades de posgrado o en otras dependencias de la UNMSM sin derecho a retribución adicional se considerarán como carga lectiva del docente hasta un máximo del 50% del total de horas asignadas",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Verifica si existe retribución adicional y la vigencia de la disposición antes de computar esas horas."
+      },
+      "citations": [
+        {
+          "id": "art-6",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "contractor",
+      "request": {
+        "question": "Soy docente contratado. ¿Me corresponde el mismo máximo de 12 horas que a un ordinario?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "contratado"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "Soy docente contratado. ¿Me corresponde el mismo máximo de 12 horas que a un ordinario?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "contratado"
+        },
+        "status": "not-determined",
+        "answer": "No hay evidencia suficiente para determinar el límite del docente contratado. No corresponde trasladar el máximo previsto para docentes ordinarios.",
+        "retrievalMode": "lexical-only",
+        "citations": [],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Régimen contratado o desconocido: no aplicar límites de docentes ordinarios."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Revisa el contrato y las disposiciones específicas de docentes contratados para la facultad y el periodo."
+      },
+      "citations": []
+    },
+    {
+      "id": "out-of-scope",
+      "request": {
+        "question": "¿Qué artículo establece cómo calcular mi aumento de sueldo y cuándo se pagará?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Qué artículo establece cómo calcular mi aumento de sueldo y cuándo se pagará?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "No se encontró evidencia salarial en el corpus revisado. Los extractos sobre asignación de actividades no permiten calcular sueldos ni determinar fechas de pago.",
+        "retrievalMode": "lexical-only",
+        "citations": [],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Consulta la norma salarial y el calendario de pagos de Recursos Humanos; ese contenido no está en el corpus revisado."
+      },
+      "citations": []
+    },
+    {
+      "id": "unknown-regime",
+      "request": {
+        "question": "¿Cuál es la carga lectiva máxima que puedo asignar a un profesor?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "unknown"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Cuál es la carga lectiva máxima que puedo asignar a un profesor?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "unknown"
+        },
+        "status": "not-determined",
+        "answer": "Falta precisar el régimen docente para buscar disposiciones específicas que puedan corresponder a esta consulta. No se puede aplicar una regla de docentes ordinarios a todos los regímenes.",
+        "retrievalMode": "lexical-only",
+        "citations": [],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Régimen contratado o desconocido: no aplicar límites de docentes ordinarios."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Precisa el régimen docente (ordinario o contratado) y su dedicación; después verifica la norma específica del periodo."
+      },
+      "citations": []
+    },
+    {
+      "id": "follow-up-hour",
+      "request": {
+        "question": "¿Y quién autoriza eso en ese caso?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario",
+        "previousQuestion": "¿Cuántos minutos dura la hora lectiva en FISI? ¿Puedo asumir que son 60?"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Y quién autoriza eso en ese caso?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Una hora de actividad lectiva tiene una duración de cuarenta y cinco (45), cincuenta (50) o sesenta (60) minutos cronológicos. Cada Consejo de Facultad definirá la duración de la hora académica dentro de los rangos indicados. [art-8]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-8",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 8",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 8. Una hora de actividad lectiva tiene una duración de cuarenta y cinco (45), cincuenta (50) o sesenta (60) minutos cronológicos. Cada Consejo de Facultad definirá la duración de la hora académica dentro de los rangos indicados. Para efectos del cómputo de horas lectivas, el SUM se encargará de establecer, en el sistema correspondiente, la equivalencia de la hora lectiva como hora cronológica",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Falta el acuerdo del Consejo de Facultad de FISI que fija la duración; compruébalo antes de usar una equivalencia."
+      },
+      "citations": [
+        {
+          "id": "art-8",
+          "backed": true
+        }
+      ]
+    },
+    {
+      "id": "follow-up",
+      "request": {
+        "question": "¿Y quién autoriza eso en ese caso?",
+        "facultyId": "FISI",
+        "academicPeriod": "2027-I",
+        "asOf": "2026-11-10",
+        "teacherType": "ordinario",
+        "previousQuestion": "¿Cuál es el máximo de horas lectivas semanales de un docente ordinario a tiempo completo y qué debe hacer para superar ese máximo?"
+      },
+      "result": {
+        "revision": "PA-NORMATIVE-1",
+        "question": "¿Y quién autoriza eso en ese caso?",
+        "context": {
+          "facultyId": "FISI",
+          "academicPeriod": "2027-I",
+          "asOf": "2026-11-10",
+          "teacherType": "ordinario"
+        },
+        "status": "not-determined",
+        "answer": "Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas [art-7]\n\nLos casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad. [final-tercera]\n\nRespuesta extractiva del documento: no confirma vigencia ni concede autorización individual.",
+        "retrievalMode": "lexical-only",
+        "citations": [
+          {
+            "id": "art-7",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Artículo 7",
+            "page": 2,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "Artículo 7. Para el docente ordinario (TC, DE), la actividad lectiva tiene un máximo de 12 horas semanales. La actividad lectiva está constituida por las sesiones de aprendizaje que se realizan dentro del aula, taller, laboratorio u otro espacio formativo según el contenido de los sílabos, y durante el periodo académico (semestral o anual). Si el docente requiere asumir mayor carga lectiva al máximo estipulado, podrá solicitarlo al departamento académico al cual está adscrito, para ello suscribe una declaración jurada en la cual conste que lo hace voluntariamente y que no recibirá contraprestación adicional alguna. En este caso, el máximo es de 20 horas lectivas",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "final-tercera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Final TERCERA",
+            "page": 7,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "TERCERA. Los casos especiales que conlleven a superar el límite máximo de carga lectiva de un docente podrán ser autorizados por el VRAP, previa solicitud del docente e informe del director del respectivo Departamento Académico ante el decano de la facultad.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-primera",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria PRIMERA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "PRIMERA. A los docentes ordinarios que al 31 de diciembre del año precedente se encuentren en el “Registro Nacional de Investigadores en Ciencia y Tecnología” (RENACYT), en el régimen anual o semestral, se les asignará un curso por año académico o un mínimo de seis (6) horas lectivas semanales/ semestrales. Las horas no lectivas de estos docentes investigadores podrán ser cubiertas íntegramente dentro de las actividades de investigación señaladas en el Art. 15 del presente reglamento. Esta reducción depende de que el docente cuente con registro RENACYT vigente y con constancia vigente de Docente Investigador emitida por el VRIP, así como de los requerimientos de su participación en la actividad lectiva.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          },
+          {
+            "id": "comp-segunda",
+            "documentId": "rr-001380-2026-anexo",
+            "title": "Reglamento general para la actividad académica docente UNMSM",
+            "article": "Complementaria SEGUNDA",
+            "page": 6,
+            "url": "https://medicina.unmsm.edu.pe/wp-content/uploads/2026/03/RESOLUCION-RECTORAL-001380-2026-R-ANEXO.pdf",
+            "excerpt": "SEGUNDA. Los docentes ordinarios que se encuentren cursando estudios en un programa de maestría o doctorado en la UNMSM o en otra universidad local, sin licencia, se les podrá asignar una carga lectiva máxima de 10 horas lectivas semanales/semestrales durante el periodo académico de sus estudios de posgrado. Las horas no lectivas de estos docentes, adicionales a la preparación de clases, tutoría y asesoría de tesis o trabajo de suficiencia profesional, serán cubiertas íntegramente con su tesis para la obtención del respectivo grado académico.",
+            "sourceClass": "normative",
+            "scope": "UNMSM",
+            "reviewedAt": "2026-11-08",
+            "effectiveFrom": null,
+            "effectiveTo": null
+          }
+        ],
+        "gaps": [
+          "Corpus parcial: no acredita autorización, carga individual ni aprobación del horario.",
+          "Falta acuerdo FISI sobre duración de hora académica y disponibilidad/autorizaciones del periodo.",
+          "Mínimos generales no autorizan completar carga ni invalidan una asignación parcial de esta escuela.",
+          "Repositorio vectorial no configurado; recuperación léxica solamente. Configurar el almacén e indexar el corpus revisado.",
+          "Fecha posterior a revisión del corpus: vigencia futura no confirmada; comprobar modificaciones oficiales.",
+          "Entrada en vigencia exacta no determinada por los extractos revisados; fecha de resolución no equivale a vigencia."
+        ],
+        "generation": {
+          "mode": "extractive",
+          "providerLabel": null,
+          "fallbackReason": "disabled"
+        },
+        "nextStep": "Verifica la vigencia y la dedicación docente; para exceder el máximo, revisa la solicitud y autorización exigidas por las disposiciones citadas."
+      },
+      "citations": [
+        {
+          "id": "art-7",
+          "backed": true
+        },
+        {
+          "id": "final-tercera",
+          "backed": true
+        },
+        {
+          "id": "comp-primera",
+          "backed": true
+        },
+        {
+          "id": "comp-segunda",
+          "backed": true
+        }
+      ]
+    }
+  ]
+}

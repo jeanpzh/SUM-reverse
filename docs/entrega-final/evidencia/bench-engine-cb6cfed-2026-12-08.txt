@@ -1,0 +1,43 @@
+Repetición de benchmarks/bench_engine.py sobre el commit cb6cfed (checkout limpio), 8-12-2026, 2 vCPU y 7 GB de RAM, modelo de lenguaje desactivado. Tres corridas consecutivas; se omiten las líneas de aviso 'semantic_retrieval_degraded reason=not_configured' (embeddings no configurados, búsqueda léxica).
+
+$ python benchmarks/bench_engine.py   # corrida 1
+{
+  "solver_fisi_initial_ms": 20.27,
+  "solver_fisi_initial_assigned": 211,
+  "solver_fisi_patched_nosplit_ms": 20.95,
+  "solver_fisi_patched_nosplit_assigned": 330,
+  "solver_fisi_patched_split_ms": 26.64,
+  "solver_fisi_patched_split_assigned": 330,
+  "solver_fisi_total_ms": 67.87,
+  "normative_200_queries_ms": 7.59,
+  "privacy_codec_1000_roundtrips_ms": 12.62,
+  "advisor_analysis_100_runs_ms": 26.99
+}
+
+$ python benchmarks/bench_engine.py   # corrida 2
+{
+  "solver_fisi_initial_ms": 20.51,
+  "solver_fisi_initial_assigned": 211,
+  "solver_fisi_patched_nosplit_ms": 21.25,
+  "solver_fisi_patched_nosplit_assigned": 330,
+  "solver_fisi_patched_split_ms": 35.11,
+  "solver_fisi_patched_split_assigned": 330,
+  "solver_fisi_total_ms": 76.87,
+  "normative_200_queries_ms": 12.08,
+  "privacy_codec_1000_roundtrips_ms": 24.8,
+  "advisor_analysis_100_runs_ms": 34.87
+}
+
+$ python benchmarks/bench_engine.py   # corrida 3
+{
+  "solver_fisi_initial_ms": 19.81,
+  "solver_fisi_initial_assigned": 211,
+  "solver_fisi_patched_nosplit_ms": 21.05,
+  "solver_fisi_patched_nosplit_assigned": 330,
+  "solver_fisi_patched_split_ms": 26.82,
+  "solver_fisi_patched_split_assigned": 330,
+  "solver_fisi_total_ms": 67.68,
+  "normative_200_queries_ms": 7.57,
+  "privacy_codec_1000_roundtrips_ms": 12.69,
+  "advisor_analysis_100_runs_ms": 27.35
+}

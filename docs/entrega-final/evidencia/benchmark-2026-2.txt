@@ -1,0 +1,23 @@
+Commit 423336376a3e749c898293a4b93537bbc1a31bfd. Initial run concurrent with browser verification.
+$ planning-engine/.venv/bin/pytest -q -s planning-engine/test_solver_scale.py::test_observed_demand_2026_2_coverage
+2026-2 afternoon_and_saturday=False ordinary_12h=False: 105/121 complete sections, 200/232 assigned components, solve=100.77 ms
+.2026-2 afternoon_and_saturday=True ordinary_12h=False: 120/121 complete sections, 230/232 assigned components, solve=41.92 ms
+.2026-2 afternoon_and_saturday=True ordinary_12h=True: 121/121 complete sections, 232/232 assigned components, solve=29.08 ms
+.
+3 passed in 5.06s
+
+Commit b62f94316abec053f41d74a6b99eb1d9edadb9c2. Repeat with the previous planning browser run stopped.
+$ planning-engine/.venv/bin/pytest -q -s planning-engine/test_solver_scale.py::test_observed_demand_2026_2_coverage
+2026-2 afternoon_and_saturday=False ordinary_12h=False: 105/121 complete sections, 200/232 assigned components, solve=41.19 ms
+.2026-2 afternoon_and_saturday=True ordinary_12h=False: 120/121 complete sections, 230/232 assigned components, solve=26.14 ms
+.2026-2 afternoon_and_saturday=True ordinary_12h=True: 121/121 complete sections, 232/232 assigned components, solve=8.87 ms
+.
+3 passed in 2.39s
+
+Commit b62f94316abec053f41d74a6b99eb1d9edadb9c2. Repeat after both planning browser suites.
+$ planning-engine/.venv/bin/pytest -q -s planning-engine/test_solver_scale.py::test_observed_demand_2026_2_coverage
+2026-2 afternoon_and_saturday=False ordinary_12h=False: 105/121 complete sections, 200/232 assigned components, solve=28.07 ms
+.2026-2 afternoon_and_saturday=True ordinary_12h=False: 120/121 complete sections, 230/232 assigned components, solve=14.67 ms
+.2026-2 afternoon_and_saturday=True ordinary_12h=True: 121/121 complete sections, 232/232 assigned components, solve=18.47 ms
+.
+3 passed in 1.51s

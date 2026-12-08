@@ -1,0 +1,153 @@
+{
+  "generado": "2026-12-08",
+  "fuente": "API de GitHub Actions, repositorio jeanpzh/SUM-reverse",
+  "ejecuciones": [
+    {
+      "conclusion": "success",
+      "created_at": "2026-12-07T14:33:26Z",
+      "display_title": "Merge pull request #52 from jeanpzh/perf/live-normative-rag",
+      "event": "push",
+      "head_branch": "master",
+      "head_sha": "cb6cfed9c21835f4a3a562099ead706cb6404eb3",
+      "html_url": "https://github.com/jeanpzh/SUM-reverse/actions/runs/47843305412",
+      "id": 47843305412,
+      "name": "CI",
+      "status": "completed",
+      "updated_at": "2026-12-07T14:41:34Z",
+      "evidencia": "E02"
+    },
+    {
+      "conclusion": "success",
+      "created_at": "2026-12-07T14:33:26Z",
+      "display_title": "Merge pull request #52 from jeanpzh/perf/live-normative-rag",
+      "event": "push",
+      "head_branch": "master",
+      "head_sha": "cb6cfed9c21835f4a3a562099ead706cb6404eb3",
+      "html_url": "https://github.com/jeanpzh/SUM-reverse/actions/runs/47843305346",
+      "id": 47843305346,
+      "name": "Planning distribution",
+      "status": "completed",
+      "updated_at": "2026-12-07T14:36:06Z",
+      "evidencia": "E02"
+    },
+    {
+      "conclusion": "failure",
+      "created_at": "2026-12-07T01:33:01Z",
+      "display_title": "Merge pull request #51 from jeanpzh/perf/live-normative-rag",
+      "event": "push",
+      "head_branch": "master",
+      "head_sha": "a1273aa487583c43eacc906afbf9ddcd0cdfb3a1",
+      "html_url": "https://github.com/jeanpzh/SUM-reverse/actions/runs/47729744635",
+      "id": 47729744635,
+      "name": "Planning distribution",
+      "status": "completed",
+      "updated_at": "2026-12-07T01:37:40Z",
+      "evidencia": "E16"
+    },
+    {
+      "conclusion": "success",
+      "created_at": "2026-12-07T01:33:01Z",
+      "display_title": "Merge pull request #51 from jeanpzh/perf/live-normative-rag",
+      "event": "push",
+      "head_branch": "master",
+      "head_sha": "a1273aa487583c43eacc906afbf9ddcd0cdfb3a1",
+      "html_url": "https://github.com/jeanpzh/SUM-reverse/actions/runs/47729744650",
+      "id": 47729744650,
+      "name": "CI",
+      "status": "completed",
+      "updated_at": "2026-12-07T01:36:27Z",
+      "evidencia": "E16"
+    },
+    {
+      "conclusion": "failure",
+      "created_at": "2026-12-07T13:47:30Z",
+      "display_title": "feat(planning): demanda por defecto desde agregado observado 2026-2 y preselección de oferta",
+      "event": "pull_request",
+      "head_branch": "perf/live-normative-rag",
+      "head_sha": "81eb1debd6066c0d82278c0fd2352fdfec6923b3",
+      "html_url": "https://github.com/jeanpzh/SUM-reverse/actions/runs/47834420274",
+      "id": 47834420274,
+      "name": "Planning distribution",
+      "status": "completed",
+      "updated_at": "2026-12-07T13:52:24Z",
+      "evidencia": "E16"
+    },
+    {
+      "conclusion": "success",
+      "created_at": "2026-12-07T14:02:01Z",
+      "display_title": "feat(planning): demanda por defecto desde agregado observado 2026-2 y preselección de oferta",
+      "event": "pull_request",
+      "head_branch": "perf/live-normative-rag",
+      "head_sha": "3d8b82564e08680dcd50ed7d6319dda153d8f0a6",
+      "html_url": "https://github.com/jeanpzh/SUM-reverse/actions/runs/47837099708",
+      "id": 47837099708,
+      "name": "Planning distribution",
+      "status": "completed",
+      "updated_at": "2026-12-07T14:04:12Z",
+      "evidencia": "E16"
+    }
+  ],
+  "issue_INC-01": {
+    "closed_at": "2026-12-07T14:06:39Z",
+    "created_at": "2026-12-07T13:35:02Z",
+    "html_url": "https://github.com/jeanpzh/SUM-reverse/issues/53",
+    "number": 53,
+    "state": "closed",
+    "title": "INC-01: imagen del motor sin assistant/ y pruebas e2e del asistente con selectores obsoletos"
+  },
+  "pr_cierre": {
+    "html_url": "https://github.com/jeanpzh/SUM-reverse/pull/52",
+    "merge_commit_sha": "cb6cfed9c21835f4a3a562099ead706cb6404eb3",
+    "merged_at": "2026-12-07T14:33:23Z",
+    "number": 52,
+    "state": "closed",
+    "title": "feat(planning): demanda por defecto desde agregado observado 2026-2 y preselección de oferta"
+  },
+  "pr51_verificaciones_al_integrar": {
+    "pr": 51,
+    "integrado": "2026-12-07T01:32:58Z",
+    "merge_commit": "a1273aa",
+    "verificaciones": [
+      {
+        "name": "planning-package",
+        "conclusion": "FAILURE",
+        "startedAt": "2026-12-07T01:31:11Z",
+        "completedAt": "2026-12-07T01:32:52Z",
+        "workflowName": "Planning distribution"
+      },
+      {
+        "name": "client",
+        "conclusion": "SUCCESS",
+        "startedAt": "2026-12-07T01:31:14Z",
+        "completedAt": "2026-12-07T01:32:04Z",
+        "workflowName": "CI"
+      },
+      {
+        "name": "assistant-e2e",
+        "conclusion": "FAILURE",
+        "startedAt": "2026-12-07T01:31:11Z",
+        "completedAt": "2026-12-07T01:35:47Z",
+        "workflowName": "Planning distribution"
+      },
+      {
+        "name": "backend",
+        "conclusion": "SUCCESS",
+        "startedAt": "2026-12-07T01:31:15Z",
+        "completedAt": "2026-12-07T01:32:05Z",
+        "workflowName": "CI"
+      },
+      {
+        "name": "backend-browser",
+        "conclusion": "SUCCESS",
+        "startedAt": "2026-12-07T01:31:14Z",
+        "completedAt": "2026-12-07T01:34:24Z",
+        "workflowName": "CI"
+      }
+    ]
+  },
+  "issue53": {
+    "titulo": "INC-01: imagen del motor sin assistant/ y pruebas e2e del asistente con selectores obsoletos",
+    "creado": "2026-12-07T13:35:02Z",
+    "cerrado": "2026-12-07T14:06:39Z"
+  }
+}
