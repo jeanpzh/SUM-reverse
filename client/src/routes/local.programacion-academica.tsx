@@ -9,6 +9,8 @@ export type PlanningStage = 'preparacion' | 'horario' | 'revision' | 'aprobacion
 export interface AcademicSchedulingSearch {
   etapa?: PlanningStage
   vista?: PlanningPreparationView
+  /** Horario only: id of the teacher preselected in the schedule filter. */
+  docente?: string
 }
 
 export const PLANNING_STAGES: readonly { id: PlanningStage; label: string }[] = [
@@ -21,7 +23,9 @@ export const PLANNING_STAGES: readonly { id: PlanningStage; label: string }[] = 
 export function validateAcademicSchedulingSearch(search: Record<string, unknown>): AcademicSchedulingSearch {
   const etapa = search.etapa === 'horario' || search.etapa === 'revision' || search.etapa === 'aprobacion'
     ? search.etapa : 'preparacion'
-  return etapa === 'preparacion' ? { etapa, vista: parsePlanningView(search.vista, etapa) } : { etapa }
+  if (etapa === 'preparacion') return { etapa, vista: parsePlanningView(search.vista, etapa) }
+  const docente = typeof search.docente === 'string' && search.docente.length > 0 && search.docente.length <= 120 ? search.docente : undefined
+  return etapa === 'horario' && docente ? { etapa, docente } : { etapa }
 }
 
 export const Route = createFileRoute('/local/programacion-academica')({
@@ -33,6 +37,8 @@ export const Route = createFileRoute('/local/programacion-academica')({
     const navigate = Route.useNavigate()
     const stage = search.etapa ?? 'preparacion'
     return isAcademicSchedulingEnabled() ? <AcademicScheduling currentStage={stage} preparationView={search.vista}
+      teacherParam={search.docente}
+      onTeacherParamChange={(docente) => { void navigate({ search: docente ? { etapa: 'horario', docente } : { etapa: 'horario' }, replace: true }) }}
       onPreparationViewChange={(vista) => { void navigate({ search: { etapa: 'preparacion', vista } }) }} />
       : <section role="status">El módulo de programación académica local no está habilitado.</section>
   },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicTeacherReview, validateAcademicDraftSaveRequest, validateAcademicSavedDraft } from './programacion-academica-api.mjs'
+import { validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicReviewBulkConformity, validateAcademicTeacherReview, validateAcademicDraftSaveRequest, validateAcademicSavedDraft } from './programacion-academica-api.mjs'
 
 const at = '2026-11-04T12:00:00Z'
 const fingerprint = 'a'.repeat(64)
@@ -45,4 +45,11 @@ test('review workflow states cannot be forged by a normal save request', () => {
   assert.throws(() => validateAcademicSavedDraft({ ...saved, state: 'in-review' }))
   assert.throws(() => validateAcademicSavedDraft({ ...saved, state: 'in-review', review: review() }))
   assert.throws(() => validateAcademicSavedDraft({ ...saved, state: 'ready-for-approval', review: review() }))
+})
+
+test('bulk conformity request accepts only version and round', () => {
+  assert.doesNotThrow(() => validateAcademicReviewBulkConformity({ expectedVersion: 3, round: 1 }))
+  for (const bad of [{ expectedVersion: 0, round: 1 }, { expectedVersion: 3, round: 0 }, { expectedVersion: 3 }, { expectedVersion: 3, round: 1, teacherId: 'T1' }, null]) {
+    assert.throws(() => validateAcademicReviewBulkConformity(bad))
+  }
 })

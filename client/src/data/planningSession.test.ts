@@ -72,6 +72,7 @@ function memoryClient(overrides: Partial<PlanningSessionClient> = {}) {
     resumeDraft: async (id) => ({ draft: drafts.get(id)! }),
     submitReview: async () => { throw new Error('not used') },
     respondReview: async () => { throw new Error('not used') },
+    conformPendingReview: async () => { throw new Error('not used') },
     approveDraft: async (id) => { const draft = { ...drafts.get(id)!, state: 'approved' as const, version: drafts.get(id)!.version + 1 }; drafts.set(id, draft); return draft },
     publishDraft: async (id) => { const draft = { ...drafts.get(id)!, state: 'published' as const, version: drafts.get(id)!.version + 1 }; drafts.set(id, draft); return draft },
     forkDraft: async () => { throw new Error('not used') },
@@ -451,4 +452,58 @@ test('planning progress marks every step done after publication', () => {
   const state = initialPlanningSessionState()
   assert.deepEqual(derivePlanningProgress({ ...state, draft: { ...state.draft, savedState: 'published' } }),
     { preparacion: 'done', horario: 'done', revision: 'done', aprobacion: 'done' })
+})
+
+test('conformity for all sends one request and adopts the saved version', async () => {
+  const requests: Array<{ id: string; expectedVersion: number; round: number }> = []
+  const { session, drafts } = await loadedSession({
+    conformPendingReview: async (id, request) => {
+      requests.push({ id, ...request })
+      const current = drafts.get(id)!
+      const version = current.version + 1
+      const next = { ...current, version, review: { ...current.review!, teachers: current.review!.teachers.map((teacher) => teacher.status === 'pending'
+        ? { ...teacher, status: 'conformity' as const, decisionVersion: version } : teacher) } }
+      drafts.set(id, next)
+      return next
+    },
+  })
+  session.commands.edit({ type: 'toggleCourse', courseId: 'CS101', checked: true })
+  await session.commands.save()
+  drafts.set(draftId, { ...drafts.get(draftId)!, state: 'in-review', review: review(['pending', 'changes-requested', 'pending', 'outdated']) })
+  await session.commands.resume(draftId, 1)
+  await session.commands.respondReviewAllConformity()
+  assert.deepEqual(requests, [{ id: draftId, expectedVersion: 1, round: 1 }])
+  const state = session.getState()
+  assert.equal(state.draft.version, 2)
+  assert.deepEqual(state.draft.review?.teachers.map((teacher) => teacher.status), ['conformity', 'changes-requested', 'conformity', 'outdated'])
+  assert.match(state.message ?? '', /Conformidad registrada para 2 docentes · versión 2/)
+  assert.equal(state.busy.draft, false)
+})
+
+test('conformity for all keeps the saved review and reports a server failure', async () => {
+  const { session, drafts } = await loadedSession({
+    conformPendingReview: async () => { throw new Error('La propuesta cambió en otra sesión; recárgala antes de continuar') },
+  })
+  session.commands.edit({ type: 'toggleCourse', courseId: 'CS101', checked: true })
+  await session.commands.save()
+  drafts.set(draftId, { ...drafts.get(draftId)!, state: 'in-review', review: review(['pending', 'pending']) })
+  await session.commands.resume(draftId, 1)
+  await session.commands.respondReviewAllConformity()
+  const state = session.getState()
+  assert.equal(state.draft.version, 1)
+  assert.deepEqual(state.draft.review?.teachers.map((teacher) => teacher.status), ['pending', 'pending'])
+  assert.match(state.errors.review ?? '', /cambió en otra sesión/)
+  assert.equal(state.busy.draft, false)
+})
+
+test('conformity for all does nothing without pending teachers', async () => {
+  let calls = 0
+  const { session, drafts } = await loadedSession({ conformPendingReview: async () => { calls += 1; throw new Error('not expected') } })
+  session.commands.edit({ type: 'toggleCourse', courseId: 'CS101', checked: true })
+  await session.commands.save()
+  drafts.set(draftId, { ...drafts.get(draftId)!, state: 'in-review', review: review(['conformity', 'outdated']) })
+  await session.commands.resume(draftId, 1)
+  await session.commands.respondReviewAllConformity()
+  assert.equal(calls, 0)
+  assert.equal(session.getState().errors.review, null)
 })

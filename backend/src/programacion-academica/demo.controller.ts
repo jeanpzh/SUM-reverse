@@ -209,4 +209,14 @@ export class DemoController {
     if (typeof id !== 'string') return fail(404, 'DRAFT_NOT_FOUND', 'No se encontró la propuesta guardada')
     return this.savedDrafts.decideReview(id, body)
   }
+
+  @Post('borradores/:id/revision/conformidad-pendientes')
+  @HttpCode(200)
+  async conformPendingDraftReview(@Req() request: Request, @Headers('origin') origin: string | undefined, @Headers('sec-fetch-site') fetchSite: string | undefined, @Body() body: unknown) {
+    await this.access.assertAllowed(request)
+    assertWriteScope(request, origin, fetchSite)
+    const id = request.params.id
+    if (typeof id !== 'string') return fail(404, 'DRAFT_NOT_FOUND', 'No se encontró la propuesta guardada')
+    return this.savedDrafts.conformPendingReview(id, body)
+  }
 }

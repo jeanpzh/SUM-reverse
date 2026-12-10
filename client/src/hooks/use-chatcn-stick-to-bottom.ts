@@ -137,6 +137,9 @@ export function useChatcnStickToBottom({
 
     const maxTop = () => Math.max(0, el.scrollHeight - el.clientHeight)
     const distance = () => maxTop() - el.scrollTop
+    // A turn closer to the top than anchorOffset yields a negative goal. scrollTop cannot reach it,
+    // so an unclamped chase never settles and keeps pulling the reader back to the top.
+    const reachable = (top: number) => Math.min(Math.max(0, top), maxTop())
 
     const write = (top: number) => {
       el.scrollTop = top
@@ -174,7 +177,7 @@ export function useChatcnStickToBottom({
       s.target = target
       if (behavior === "instant" || prefersReducedMotion()) {
         stop()
-        write(Math.min(target(), maxTop()))
+        write(reachable(target()))
         sync()
         return
       }
@@ -185,7 +188,7 @@ export function useChatcnStickToBottom({
         if (!goal) return
         const dt = Math.min(64, now - last)
         last = now
-        const to = Math.min(goal(), maxTop())
+        const to = reachable(goal())
         const from = el.scrollTop
         const gap = to - from
         if (Math.abs(gap) < 1) {

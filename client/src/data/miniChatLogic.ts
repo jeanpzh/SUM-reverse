@@ -1,3 +1,4 @@
+import type { AcademicAssistantOption } from '../../../shared/programacion-academica-api.mjs'
 export type ChatcnMessage = {
   id: string
   role: 'user' | 'assistant'
@@ -239,4 +240,14 @@ export function formatNormativeAuditSummary(
   }
   lines.push('', audit.disclaimer)
   return lines.join('\n')
+}
+
+/** Options that neither add coverage nor report preserved sections/conformities change nothing worth applying. */
+export function isNoGainOption(option: Pick<AcademicAssistantOption, 'impact'>) {
+  const { projectedCompleteSections, currentCompleteSections, projectedScheduledSessions, currentScheduledSessions,
+    preservedSections, preservedConformities } = option.impact
+  return projectedCompleteSections <= currentCompleteSections
+    && projectedScheduledSessions <= currentScheduledSessions
+    && preservedSections === undefined
+    && preservedConformities === undefined
 }

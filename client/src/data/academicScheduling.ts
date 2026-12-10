@@ -1,7 +1,7 @@
 import { validateAcademicAssistantRequest, validateAcademicAssistantResponse, validateAcademicNormativeRequest, validateAcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
 import type { AcademicAssistantRequest, AcademicAssistantResponse, AcademicNormativeRequest, AcademicNormativeResponse } from '../../../shared/programacion-academica-api.mjs'
-import { ACADEMIC_API, ACADEMIC_REVISION, ACADEMIC_ROUTE, validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAdvisorResponse, validateAcademicCatalog, validateAcademicDemandEstimate, validateAcademicDemandRequest, validateAcademicProposal, validateAcademicRequest, validateAcademicDraftList, validateAcademicDraftResume, validateAcademicDraftSaveRequest, validateAcademicSavedDraft, validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicPublication, validateAcademicPublicationList } from '../../../shared/programacion-academica-api.mjs'
-import type { AcademicAdjustment, AcademicAdvisorRequest, AcademicAdvisorResponse, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicInterval, AcademicDraftList, AcademicDraftResume, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewSubmission, AcademicReviewDecision, AcademicReleasePreview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest } from '../../../shared/programacion-academica-api.mjs'
+import { ACADEMIC_API, ACADEMIC_REVISION, ACADEMIC_ROUTE, validateAcademicAdjustment, validateAcademicAdvisorRequest, validateAcademicAdvisorResponse, validateAcademicCatalog, validateAcademicDemandEstimate, validateAcademicDemandRequest, validateAcademicProposal, validateAcademicRequest, validateAcademicDraftList, validateAcademicDraftResume, validateAcademicDraftSaveRequest, validateAcademicSavedDraft, validateAcademicReviewSubmission, validateAcademicReviewDecision, validateAcademicReviewBulkConformity, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicPublication, validateAcademicPublicationList } from '../../../shared/programacion-academica-api.mjs'
+import type { AcademicAdjustment, AcademicAdvisorRequest, AcademicAdvisorResponse, AcademicCatalog, AcademicDemandEstimate, AcademicDemandRequest, AcademicProposal, AcademicRequest, AcademicInterval, AcademicDraftList, AcademicDraftResume, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewSubmission, AcademicReviewDecision, AcademicReviewBulkConformity, AcademicReleasePreview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest } from '../../../shared/programacion-academica-api.mjs'
 import { DEFAULT_SECTION_OPENING_RULES, PLANNING_LIMITS, THESIS_COURSE_IDS, planningDefaults as getPlanningDefaults, resolveCourseTargetCapacity, resolveDefaultTargetCapacity, syntheticTeachingMetadata, validatePlanningPolicy, validateSectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
 import type { PlanningPeriod, PlanningPolicy, SectionOpeningRules } from '../../../shared/academic-planning-policy.mjs'
 import {
@@ -317,7 +317,7 @@ function validateReviewDraftId(id: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new TypeError('Identificación de propuesta inválida.')
 }
 
-async function postAcademicReview(path: string, request: AcademicReviewSubmission | AcademicReviewDecision,
+async function postAcademicReview(path: string, request: AcademicReviewSubmission | AcademicReviewDecision | AcademicReviewBulkConformity,
   fetchImpl: typeof fetch, signal?: AbortSignal): Promise<AcademicSavedDraft> {
   const body = await readJson(await fetchImpl(`${ACADEMIC_API}${path}`, {
     method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -352,6 +352,18 @@ export function respondAcademicTeacherReview(id: string, request: AcademicReview
     const expectedStatus = request.decision === 'conformity' ? 'conformity' : 'changes-requested'
     if (draft.review?.round !== request.round || teacher?.status !== expectedStatus || teacher.decisionVersion !== draft.version) {
       throw new Error('La respuesta docente no corresponde a la ronda y versión solicitadas.')
+    }
+    return draft
+  })
+}
+
+export function conformPendingAcademicTeacherReview(id: string, request: AcademicReviewBulkConformity,
+  fetchImpl: typeof fetch = globalThis.fetch, signal?: AbortSignal) {
+  validateReviewDraftId(id)
+  validateAcademicReviewBulkConformity(request)
+  return postAcademicReview(`/borradores/${encodeURIComponent(id)}/revision/conformidad-pendientes`, request, fetchImpl, signal).then((draft) => {
+    if (draft.review?.round !== request.round || draft.review.teachers.some((teacher) => teacher.status === 'pending')) {
+      throw new Error('La conformidad masiva no corresponde a la ronda y versión solicitadas.')
     }
     return draft
   })

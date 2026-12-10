@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { HttpException, Injectable } from '@nestjs/common'
-import { validateAcademicDraftList, validateAcademicDraftSaveRequest, validateAcademicPublication, validateAcademicPublicationList, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicScheduleSnapshot, validateAcademicReviewDecision, validateAcademicReviewSubmission, validateAcademicSavedDraft } from '../../../shared/programacion-academica-api.mjs'
-import type { AcademicDraftList, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewDecision, AcademicTeacherReview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest, AcademicReleasePreview } from '../../../shared/programacion-academica-api.mjs'
+import { validateAcademicDraftList, validateAcademicDraftSaveRequest, validateAcademicPublication, validateAcademicPublicationList, validateAcademicPublicationRequest, validateAcademicReleasePreview, validateAcademicScheduleSnapshot, validateAcademicReviewBulkConformity, validateAcademicReviewDecision, validateAcademicReviewSubmission, validateAcademicSavedDraft } from '../../../shared/programacion-academica-api.mjs'
+import type { AcademicDraftList, AcademicDraftSaveRequest, AcademicSavedDraft, AcademicReviewBulkConformity, AcademicReviewDecision, AcademicTeacherReview, AcademicPublication, AcademicPublicationList, AcademicPublicationRequest, AcademicReleasePreview } from '../../../shared/programacion-academica-api.mjs'
 import { DemoProposalService } from './demo-proposal.service.js'
 import type { TrustedDraftRetention } from './demo-proposal.service.js'
 import { SavedDraftStore, SavedDraftStoreError } from './saved-draft-store.js'
@@ -319,6 +319,39 @@ export class SavedDraftService {
       teacher.decisionVersion = version
       teacher.decidedAt = now
       review.history.push(reviewEvent('decision', version, review.round, now, teacher.teacherId, teacher.fingerprint, decision.decision, decision.observation))
+      draft.version = version
+      draft.updatedAt = now
+      draft.state = isReviewReady(draft) ? 'ready-for-approval' : 'in-review'
+      this.writeReviewDraft(payload, draft)
+      return { draft: structuredClone(draft) }
+    })
+  }
+
+  // Demo shortcut: records conformity for every pending teacher in one version (one decision event per teacher).
+  conformPendingReview(id: string, value: unknown): Promise<{ draft: AcademicSavedDraft }> {
+    return this.store.exclusive(() => {
+      this.requireConfigured()
+      if (!uuidPattern.test(id)) throw this.httpError(404, 'DRAFT_NOT_FOUND', 'No se encontró la propuesta guardada')
+      try { validateAcademicReviewBulkConformity(value) } catch { throw this.httpError(400, 'INVALID_REQUEST', 'Solicitud de conformidad masiva inválida') }
+      const request = value as AcademicReviewBulkConformity
+      const { payload, draft } = this.readReviewDraft(id, request.expectedVersion)
+      const review = draft.review
+      if (!review || !review.round) throw this.httpError(422, 'REVIEW_NOT_SUBMITTED', 'La propuesta no se ha enviado a revisión')
+      if (!hasCompleteNonemptyProposal(draft.proposal)) throw this.httpError(422, 'REVIEW_INCOMPLETE', 'Se requiere un horario completo y validado para responder')
+      if (request.round !== review.round) throw this.httpError(409, 'REVIEW_ROUND_MISMATCH', 'La ronda de revisión cambió; recarga la propuesta')
+      const current = teacherFingerprints(draft)
+      const pending = review.teachers.filter((teacher) => teacher.status === 'pending' && current.get(teacher.teacherId)?.fingerprint === teacher.fingerprint)
+      if (!pending.length) throw this.httpError(422, 'REVIEW_NOTHING_PENDING', 'No quedan docentes pendientes de respuesta')
+      this.requireHistoryCapacity(review.history, pending.length)
+      const now = new Date().toISOString()
+      const version = draft.version + 1
+      for (const teacher of pending) {
+        teacher.status = 'conformity'
+        teacher.observation = ''
+        teacher.decisionVersion = version
+        teacher.decidedAt = now
+        review.history.push(reviewEvent('decision', version, review.round, now, teacher.teacherId, teacher.fingerprint, 'conformity', ''))
+      }
       draft.version = version
       draft.updatedAt = now
       draft.state = isReviewReady(draft) ? 'ready-for-approval' : 'in-review'

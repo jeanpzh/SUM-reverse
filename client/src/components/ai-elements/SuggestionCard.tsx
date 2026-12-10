@@ -28,6 +28,8 @@ export function SuggestionCard({ recommendation, checked, disabled, onCheckedCha
             ? patch.courseIds.map((courseId) => `Restringir franja de ${courseNames[courseId] ?? courseId} (${courseId})`)
             : patch.kind === 'preserve_existing_assignments'
               ? ['Preservar secciones vigentes válidas al regenerar el horario']
+              : patch.kind === 'enable_teacher_course'
+                ? patch.courseIds.map((courseId) => `Habilitar a ${teacherNames[patch.teacherId] ?? patch.teacherId} (${patch.teacherId}) para ${courseNames[courseId] ?? courseId} (${courseId}); confirmar su idoneidad con la escuela`)
               : [...patch.teacherIds.map((teacherId) => `Incorporar docente: ${teacherNames[teacherId] ?? teacherId} (${teacherId})`),
                 ...patch.roomIds.map((roomId) => `Incorporar ambiente: ${roomNames[roomId] ?? roomId} (${roomId})`)]
   return <article className="min-w-0 border-0 border-b border-solid border-border py-3 text-sm">

@@ -308,6 +308,10 @@
   color: var(--chatcn-fg-muted);
   overflow-wrap: anywhere;
 }
+.planning-assistant__option-note {
+  font-size: 0.75rem;
+  color: var(--chatcn-fg-muted);
+}
 .planning-assistant__option-changes {
   margin: 0;
   padding: 6px 8px 6px 20px;

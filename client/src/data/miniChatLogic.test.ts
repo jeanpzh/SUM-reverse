@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it, test } from 'node:test'
 import {
   buildDisambiguatedQuestion,
   capitalizeFirst,
   extractMiniChatPillText,
   formatHumanEntityLabel,
   formatNormativeAuditSummary,
+  isNoGainOption,
   nextMiniChatCorner,
   resolveDodgedCorner,
   resolveMiniChatDropCorner,
@@ -145,4 +146,14 @@ describe('MiniChat physics, keyboard and pill status logic', () => {
     assert.match(text, /Fuentes consultadas:/)
     assert.match(text, /no constituye autorización institucional/)
   })
+})
+
+test('no-gain options are only those without coverage gain or preservation counters', () => {
+  const impact = { currentScheduledSessions: 10, projectedScheduledSessions: 10, requiredSessions: 12,
+    currentCompleteSections: 5, projectedCompleteSections: 5, totalSections: 6, recommendationIds: ['sim-1'], solverStatus: 'search-limit' as const }
+  assert.equal(isNoGainOption({ impact }), true)
+  assert.equal(isNoGainOption({ impact: { ...impact, projectedScheduledSessions: 11 } }), false)
+  assert.equal(isNoGainOption({ impact: { ...impact, projectedCompleteSections: 6, projectedScheduledSessions: 12 } }), false)
+  assert.equal(isNoGainOption({ impact: { ...impact, preservedSections: 5, movedSections: 0 } }), false)
+  assert.equal(isNoGainOption({ impact: { ...impact, preservedConformities: 3, totalConformities: 3 } }), false)
 })

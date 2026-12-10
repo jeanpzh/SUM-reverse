@@ -180,6 +180,28 @@ describe('operational enrollment offer integration', () => {
       .expect(409).expect(({ body }) => expect(body.error.code).toBe('RUN_CHANGED'))
   })
 
+  it('projects the student course programming from the published sections, not the reference rows', async () => {
+    const publication = await publish()
+    const { runId } = await activate(publication)
+    const session = (await supertest(app.getHttpServer()).post(`${e3}/sesiones`).send({ runId, actorId: actorA }).expect(200)).body.data
+    const response = await supertest(app.getHttpServer()).get('/local/perfiles/v1/consultas/programacion')
+      .query({ runId, actorId: actorA, sessionId: session.sessionId })
+    expect(response.status, JSON.stringify(response.body)).toBe(200)
+    const rows = response.body.data.payload.data.programacion as Array<{ codAsignatura: string; codSeccion: number; topeAlumnos: number;
+      nomDocente: string; apePatDocente: string; apeMatDocente: string; horarios: Array<{ dia: string; horaInicio: string; codSeccion: number }> }>
+    const published = publication.schedule.sections as Array<{ courseId: string }>
+    expect(rows).toHaveLength(published.length)
+    expect(new Set(rows.map((row) => row.codAsignatura))).toEqual(new Set(publication.schedule.courses.map((course: { courseId: string }) => course.courseId)))
+    for (const row of rows) {
+      expect(row.topeAlumnos).toBe(45)
+      expect(`${row.nomDocente} ${row.apePatDocente} ${row.apeMatDocente}`).toMatch(/^Docente sintético \d+$/)
+      expect(row.horarios.length).toBeGreaterThan(0)
+      expect(row.horarios.every((meeting) => meeting.codSeccion === row.codSeccion)).toBe(true)
+    }
+    const first = publication.schedule.assignments.find((assignment: { courseId: string }) => assignment.courseId === rows[0]!.codAsignatura)
+    expect(rows[0]!.horarios.some((meeting) => meeting.horaInicio === `${String(Math.floor(first.startMinute / 60)).padStart(2, '0')}:${String(first.startMinute % 60).padStart(2, '0')}`)).toBe(true)
+  })
+
   it('does not replace the active offer when activation uses a stale compare-and-swap value', async () => {
     const firstPublication = await publish()
     const publication = await publish()

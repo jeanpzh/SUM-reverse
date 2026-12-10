@@ -49,8 +49,11 @@ const GUIDE_STEPS = [
   ['primary', 'Siguiente paso', 'Este botón indica la acción que sigue según el estado de la propuesta.'],
 ] as const
 
-export function AcademicScheduling({ currentStage = 'preparacion', preparationView = 'resumen', onPreparationViewChange }: {
+export function AcademicScheduling({ currentStage = 'preparacion', preparationView = 'resumen', onPreparationViewChange, teacherParam, onTeacherParamChange }: {
   currentStage?: PlanningStage
+  /** `?docente=` from the URL: preselects the Horario teacher filter. */
+  teacherParam?: string
+  onTeacherParamChange?: (teacherId: string | undefined) => void
   preparationView?: PlanningPreparationView
   onPreparationViewChange: (view: PlanningPreparationView) => void
 }) {
@@ -60,7 +63,9 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<'tabla' | 'semana'>('tabla')
   const [searchQuery, setSearchQuery] = useState('')
-  const [teacherFilter, setTeacherFilter] = useState('all')
+  const [teacherFilter, setTeacherFilter] = useState(teacherParam ?? 'all')
+  const [appliedTeacherParam, setAppliedTeacherParam] = useState(teacherParam)
+  if (appliedTeacherParam !== teacherParam) { setAppliedTeacherParam(teacherParam); setTeacherFilter(teacherParam ?? 'all') }
   const [cycleFilter, setCycleFilter] = useState('all')
   const navigate = useNavigate()
   const [confirmElement, confirm] = useConfirm()
@@ -208,9 +213,37 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
   const submitBlockReview = () => commands.adjust()
   const approveDraft = () => commands.approve()
   const publishDraft = (expectedCurrentId: string | null) => commands.publish(expectedCurrentId)
-  const submitTeacherReview = () => commands.submitReview()
+  const submitTeacherReview = async () => {
+    if (savedReview && savedReview.round >= 1) {
+      const pending = savedReview.teachers.filter((teacher) => teacher.status === 'pending').length
+      const conformity = savedReview.teachers.filter((teacher) => teacher.status === 'conformity').length
+      const changesRequested = savedReview.teachers.filter((teacher) => teacher.status === 'changes-requested').length
+      const hasResponses = savedReview.teachers.some((teacher) => teacher.decisionVersion !== null || teacher.status !== 'pending')
+      const roundInProgress = savedReview.round >= 1
+      if (hasResponses || roundInProgress) {
+        const confirmed = await confirm({
+          title: 'Enviar a revisión de nuevo',
+          description: `Se abrirá la ronda ${savedReview.round + 1} y las respuestas actuales (${pending} pendientes, ${conformity} conformes, ${changesRequested} con cambios) pasarán al historial; los docentes volverán a Pendiente salvo las conformidades vigentes.`,
+          confirmLabel: 'Enviar a revisión',
+          destructive: true,
+        })
+        if (!confirmed) return
+      }
+    }
+    await commands.submitReview()
+  }
   const respondTeacherReview = (teacherId: string, decision: 'conformity' | 'changes-requested', observation: string) =>
     commands.respondReview(teacherId, decision, observation)
+  const conformAllTeacherReview = async () => {
+    const pending = savedReview?.teachers.filter((teacher) => teacher.status === 'pending').length ?? 0
+    if (!pending) return
+    const confirmed = await confirm({
+      title: 'Dar conformidad a todos',
+      description: `Se registrará la conformidad simulada de ${pending} docentes pendientes. Las observaciones ya registradas y los docentes desactualizados no cambian.`,
+      confirmLabel: 'Dar conformidad',
+    })
+    if (confirmed) await commands.respondReviewAllConformity()
+  }
 
   const resumeDraft = async (id: string, version: number) => {
     if (workspaceDirty && !(await confirm({ title: 'Descartar cambios', description: 'Hay cambios locales sin guardar. ¿Descartarlos y continuar con esta propuesta?', confirmLabel: 'Descartar cambios', destructive: true }))) return
@@ -562,7 +595,7 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
             && <AdvisorOutcome outcome={state.advisorOutcome} />}
 
           <PlanningScheduleToolbar proposal={proposal} searchQuery={searchQuery} onSearchChange={setSearchQuery}
-            teacherFilter={teacherFilter} onTeacherFilterChange={setTeacherFilter} viewMode={viewMode} onToggleView={handleToggleView} />
+            teacherFilter={teacherFilter} onTeacherFilterChange={(value) => { setTeacherFilter(value); onTeacherParamChange?.(value === 'all' ? undefined : value) }} viewMode={viewMode} onToggleView={handleToggleView} />
           <div className="planning-workbench-container">
             <div className="planning-workbench-main">
               {viewMode === 'tabla' ? (
@@ -640,10 +673,11 @@ export function AcademicScheduling({ currentStage = 'preparacion', preparationVi
       aria-label="Etapa de revisión docente"
     >
       <fieldset className="academic-scheduling__locked-workspace" disabled={lockedDraft || draftBusy}>
-        <AcademicTeacherReviewPanel primaryActionId={reviewAction?.id} key={`${draftId ?? 'new'}-${savedReview?.round ?? 0}`} review={savedReview} proposal={proposal} draftId={draftId} draftVersion={draftVersion}
+        <AcademicTeacherReviewPanel primaryActionId={reviewAction?.id} key={`${draftId ?? 'new'}-${savedReview?.round ?? 0}`} review={savedReview} proposal={proposal} draftId={draftId} draftVersion={draftVersion} teacherResources={proposalResources?.teachers}
           derivedState={workspaceDirty ? `${savedDraftState === 'ready-for-approval' ? 'La versión guardada está lista para aprobación' : savedDraftState === 'in-review' ? 'La versión guardada está en revisión docente' : savedDraftState === 'ready-for-review' ? 'La versión guardada está lista para revisión' : savedDraftState === 'approved' ? 'La versión guardada está aprobada (simulada)' : savedDraftState === 'published' ? 'La versión guardada está publicada (simulada)' : 'Borrador'}; cambios locales sin guardar` : savedDraftState === 'ready-for-approval' ? 'Lista para aprobación' : savedDraftState === 'in-review' ? 'En revisión docente' : savedDraftState === 'ready-for-review' ? 'Lista para revisión' : savedDraftState === 'approved' ? 'Aprobada (simulada)' : savedDraftState === 'published' ? 'Publicada (simulada)' : 'Borrador'}
           dirty={workspaceDirty} busy={draftBusy} error={reviewError} onSubmit={() => void submitTeacherReview()}
           onRespond={(teacherId, decision, observation) => void respondTeacherReview(teacherId, decision, observation)}
+          onConformAll={() => void conformAllTeacherReview()}
           onResolveObservations={() => {
             setChatDisplay('window')
             assistant.resolveReviewObservations()

@@ -256,6 +256,12 @@ class IncorporateReferenceResourcePatch(BaseModel):
     roomIds: list[str]
 
 
+class EnableTeacherCoursePatch(BaseModel):
+    kind: Literal["enable_teacher_course"] = "enable_teacher_course"
+    teacherId: str
+    courseIds: list[str] = Field(min_length=1, max_length=8)
+
+
 class RestrictTeacherAvailabilityPatch(BaseModel):
     kind: Literal["restrict_teacher_availability"] = "restrict_teacher_availability"
     teacherId: str
@@ -289,6 +295,7 @@ AcademicAdvisorPatch = (
     | EnablePlanningWindowPatch
     | ChangeDeliveryModePatch
     | IncorporateReferenceResourcePatch
+    | EnableTeacherCoursePatch
     | RestrictTeacherAvailabilityPatch
     | RestrictCourseWindowPatch
     | PreserveExistingAssignmentsPatch

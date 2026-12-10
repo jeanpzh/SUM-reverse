@@ -6,16 +6,18 @@ import { cn } from '../../lib/utils'
 export interface TableProps extends ComponentProps<'table'> {
   /** Long tables: the wrapper scrolls in both axes and the header row stays visible. */
   stickyHeader?: boolean
+  /** Overrides the stickyHeader default max-height, e.g. "max-h-none" so the page (not the wrapper) scrolls. */
+  maxHeightClassName?: string
   /** Extra classes for the scroll wrapper, e.g. a different max-height. */
   containerClassName?: string
 }
 
-export function Table({ className, stickyHeader = false, containerClassName, ...props }: TableProps) {
+export function Table({ className, stickyHeader = false, maxHeightClassName, containerClassName, ...props }: TableProps) {
   return (
     <div
       data-slot="table-container"
       data-sticky-header={stickyHeader ? '' : undefined}
-      className={cn('relative min-w-0 w-full overflow-auto', stickyHeader && 'max-h-[min(70dvh,40rem)] rounded-planning-panel border border-solid border-border', containerClassName)}
+      className={cn('relative min-w-0 w-full overflow-auto', stickyHeader && 'rounded-planning-panel border border-solid border-border', stickyHeader && (maxHeightClassName ?? 'max-h-[min(70dvh,40rem)]'), containerClassName)}
     >
       <table data-slot="table" className={cn('box-border w-full border-collapse border-0 bg-background font-[inherit] text-sm tabular-nums text-foreground', className)} {...props} />
     </div>

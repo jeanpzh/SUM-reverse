@@ -108,7 +108,7 @@ _SPECS: list[ToolSpec] = [
     ),
     _spec(
         "list_operators",
-        "Operadores de cambio soportados (7 tipos de patch) y la forma de sus argumentos.",
+        "Operadores de cambio soportados (8 tipos de patch) y la forma de sus argumentos.",
         scenario.ListOperatorsArgs, {"scenario"}, "read", scenario.list_operators,
         lambda a, r: "Revisó operadores disponibles",
         requires_proposal=False,
@@ -118,6 +118,16 @@ _SPECS: list[ToolSpec] = [
         "Genera hasta 3 opciones verificadas con CP-SAT desde el catálogo determinista, respetando restricciones (avoid_saturday, avoid_afternoon, avoid_load_increase, avoid_split, preserve_existing).",
         scenario.SuggestOptionsArgs, {"scenario"}, "simulate", scenario.suggest_options,
         lambda a, r: f"Probó escenarios en CP-SAT: {_n(r, 'options')} opción(es) verificada(s)",
+    ),
+    _spec(
+        "suggest_teacher_enablement",
+        "Habilita otro docente del borrador para un curso (course_id opcional: si hay un solo curso pendiente se usa ese). "
+        "Elige candidatos con carga libre, los verifica con CP-SAT y devuelve solo opciones que mejoran la cobertura.",
+        scenario.SuggestTeacherEnablementArgs, {"scenario"}, "simulate", scenario.suggest_teacher_enablement,
+        lambda a, r: (
+            f"Probó habilitar {len(r.get('evaluatedTeachers', []))} docente(s) en {r.get('courseId')}: {_n(r, 'options')} opción(es) mejoran la cobertura"
+            if r.get("courseId") else "Necesita el curso para habilitar otro docente"
+        ),
     ),
     _spec(
         "simulate",

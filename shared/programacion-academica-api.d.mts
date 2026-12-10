@@ -104,11 +104,13 @@ export function validateAcademicPublication(value: unknown): asserts value is Ac
 export function validateAcademicPublicationList(value: unknown): asserts value is AcademicPublicationList
 export type AcademicReviewSubmission = { expectedVersion: number }
 export type AcademicReviewDecision = { expectedVersion: number; round: number; teacherId: string; decision: 'conformity' | 'changes-requested'; observation: string }
+export type AcademicReviewBulkConformity = { expectedVersion: number; round: number }
 export type AcademicReviewTeacher = { teacherId: string; teacherName: string; fingerprint: string; status: 'pending' | 'conformity' | 'changes-requested' | 'outdated'; observation: string; decisionVersion: number | null; decidedAt: string | null }
 export type AcademicReviewEvent = { type: 'submitted' | 'decision' | 'invalidated'; version: number; round: number; at: string; teacherId: string | null; decision: 'conformity' | 'changes-requested' | null; observation: string; fingerprint: string | null }
 export type AcademicTeacherReview = { round: number; submittedVersion: number; submittedAt: string; teachers: AcademicReviewTeacher[]; history: AcademicReviewEvent[] }
 export function validateAcademicReviewSubmission(value: unknown): asserts value is AcademicReviewSubmission
 export function validateAcademicReviewDecision(value: unknown): asserts value is AcademicReviewDecision
+export function validateAcademicReviewBulkConformity(value: unknown): asserts value is AcademicReviewBulkConformity
 export function validateAcademicTeacherReview(value: unknown, version?: number): asserts value is AcademicTeacherReview
 export type AcademicDraftList = { items: Array<Pick<AcademicSavedDraft, 'id' | 'version' | 'title' | 'state' | 'createdAt' | 'updatedAt'> & { schoolId: 'SISTEMAS'; academicPeriod: PlanningPeriod; hasSchedule: boolean }>; unavailableCount: number }
 export type AcademicDraftResume = { draft: AcademicSavedDraft }
@@ -122,6 +124,7 @@ export type AcademicAdvisorPatch =
   | { kind: 'enable_planning_window'; allowAfternoon?: true; allowSaturday?: true }
   | { kind: 'change_delivery_mode'; courseIds: string[]; deliveryMode: 'split' }
   | { kind: 'incorporate_reference_resource'; teacherIds: string[]; roomIds: string[] }
+  | { kind: 'enable_teacher_course'; teacherId: string; courseIds: string[] }
   | { kind: 'restrict_teacher_availability'; teacherId: string; blockedIntervals: AcademicInterval[] }
   | { kind: 'restrict_course_window'; courseIds: string[]; allowedDays?: number[]; minStartMinute?: number; maxEndMinute?: number }
   | { kind: 'preserve_existing_assignments'; preserveManualOnly?: boolean }

@@ -26,6 +26,7 @@ import {
   filterUnifiedRooms,
   filterUnifiedTeachers,
   formatAvailabilitySummary,
+  formatWeeklyHours,
 } from '../data/academicResources.ts'
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/Dialog'
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/Sheet'
@@ -91,11 +92,6 @@ function remapId(map: Record<string, string>, oldId: string, newId: string) {
 
 function toggleId(prev: string[], id: string) {
   return prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-}
-
-function formatWeeklyHours(minutes: number) {
-  const hours = minutes / 60
-  return Number.isInteger(hours) ? `${hours} h/sem` : `${hours.toFixed(1)} h/sem`
 }
 
 function InclusionBadge({ isIncluded, isLocal }: { isIncluded: boolean; isLocal: boolean }) {

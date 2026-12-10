@@ -236,4 +236,56 @@ describe('E1 teacher review persistence', () => {
     await expect(service.submitReview(saved.id, { expectedVersion: draft.version })).rejects.toMatchObject({ status: 429, response: { error: { code: 'REVIEW_HISTORY_LIMIT' } } })
     expect(new SavedDraftStore(directory).read(saved.id)).toEqual(fileBefore)
   }, 60_000)
+
+  function twoTeacherConfiguration(): AcademicWorkspace {
+    const catalog = proposalService.getCatalog()
+    const picked: Array<{ courseId: string; teacher: (typeof catalog.teachers)[number] }> = []
+    for (const course of catalog.courses) {
+      if (!course.weeklySessions.length) continue
+      const teacher = catalog.teachers.find((item) => item.courseIds.includes(course.courseId) && !picked.some((entry) => entry.teacher.id === item.id))
+      if (teacher && !picked.some((entry) => entry.teacher.courseIds.includes(course.courseId))) picked.push({ courseId: course.courseId, teacher })
+      if (picked.length === 2) break
+    }
+    expect(picked).toHaveLength(2)
+    const room = catalog.rooms.find((item) => item.capacity >= 30)!
+    return {
+      schoolId: 'SISTEMAS', academicPeriod: '2027-I', demandSourceId: 'independent-120-v1', demandBaseRequest: null,
+      request: { revision: catalog.revision, demands: picked.map(({ courseId }) => ({ courseId, estimatedDemand: 1, targetCapacity: Math.max(1, Math.min(30, room.capacity)) })),
+        resources: { teachers: picked.map(({ teacher }) => ({ ...structuredClone(teacher), maxWeeklyMinutes: 10080, availability: structuredClone(workWindows) })),
+          rooms: [{ ...structuredClone(room), availability: structuredClone(workWindows) }] } },
+    }
+  }
+
+  it('records conformity for every pending teacher in one version and keeps observations', async () => {
+    const saved = await createSavedDraft(twoTeacherConfiguration())
+    const submitted = await supertest(app.getHttpServer()).post(`${api}/borradores/${saved.id}/revision/enviar`).send({ expectedVersion: saved.version }).expect(200)
+    const [observed, pending] = submitted.body.draft.review.teachers.map((teacher: { teacherId: string }) => teacher.teacherId)
+    expect(pending).toBeTruthy()
+    const changed = await supertest(app.getHttpServer()).post(`${api}/borradores/${saved.id}/revision/responder`).send({ expectedVersion: submitted.body.draft.version,
+      round: 1, teacherId: observed, decision: 'changes-requested', observation: 'Synthetic conflict' }).expect(200)
+    const bulk = `${api}/borradores/${saved.id}/revision/conformidad-pendientes`
+    await supertest(app.getHttpServer()).post(bulk).send({ expectedVersion: changed.body.draft.version, round: 2 }).expect(409)
+    await supertest(app.getHttpServer()).post(bulk).send({ expectedVersion: changed.body.draft.version - 1, round: 1 }).expect(409)
+    await supertest(app.getHttpServer()).post(bulk).send({ expectedVersion: changed.body.draft.version, round: 1, extra: true }).expect(400)
+    const conformed = await supertest(app.getHttpServer()).post(bulk).send({ expectedVersion: changed.body.draft.version, round: 1 }).expect(200)
+    const draft = conformed.body.draft
+    expect(draft.version).toBe(changed.body.draft.version + 1)
+    expect(draft.state).toBe('in-review')
+    const byId = new Map(draft.review.teachers.map((teacher: { teacherId: string }) => [teacher.teacherId, teacher]))
+    expect(byId.get(observed)).toMatchObject({ status: 'changes-requested', observation: 'Synthetic conflict' })
+    expect(byId.get(pending)).toMatchObject({ status: 'conformity', observation: '', decisionVersion: draft.version })
+    expect(draft.review.history.at(-1)).toMatchObject({ type: 'decision', teacherId: pending, version: draft.version, decision: 'conformity' })
+    await supertest(app.getHttpServer()).post(bulk).send({ expectedVersion: draft.version, round: 1 }).expect(422)
+    const resumed = await supertest(app.getHttpServer()).post(`${api}/borradores/${saved.id}/continuar`).send({ expectedVersion: draft.version }).expect(200)
+    expect(resumed.body.draft.review).toEqual(draft.review)
+  })
+
+  it('bulk conformity makes a fully pending review ready for approval', async () => {
+    const saved = await createSavedDraft(twoTeacherConfiguration())
+    const submitted = await supertest(app.getHttpServer()).post(`${api}/borradores/${saved.id}/revision/enviar`).send({ expectedVersion: saved.version }).expect(200)
+    const conformed = await supertest(app.getHttpServer()).post(`${api}/borradores/${saved.id}/revision/conformidad-pendientes`)
+      .send({ expectedVersion: submitted.body.draft.version, round: 1 }).expect(200)
+    expect(conformed.body.draft.state).toBe('ready-for-approval')
+    expect(conformed.body.draft.review.history.filter((event: { type: string }) => event.type === 'decision')).toHaveLength(2)
+  })
 })

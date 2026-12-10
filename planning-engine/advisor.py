@@ -141,6 +141,38 @@ class AdvisorPrivacyCodec:
         return _REHYDRATE_RE.sub(lambda m: self._alias_to_name.get(m.group(), m.group()), text)
 
 
+def _section_granular_extras(p_items, eligible, extra_by_teacher, assigned_by_teacher, reserved_by_teacher) -> dict[str, int]:
+    """Load increases needed so each pending section fits one eligible teacher; {} when it already fits."""
+    pending_by_section: dict[str, int] = defaultdict(int)
+    for item in p_items:
+        pending_by_section[item.sectionId] += item.durationMinutes
+    spare = {
+        t.id: max(0, t.maxWeeklyMinutes + extra_by_teacher[t.id] - assigned_by_teacher[t.id] - reserved_by_teacher[t.id])
+        for t in eligible
+    }
+    headroom = {t.id: MAX_WEEKLY_MINUTES - (t.maxWeeklyMinutes + extra_by_teacher[t.id]) for t in eligible}
+    extras: dict[str, int] = {}
+    for minutes in sorted(pending_by_section.values(), reverse=True):
+        fits = [t_id for t_id, free in spare.items() if free >= minutes]
+        if fits:
+            best = min(fits, key=lambda t_id: (spare[t_id], t_id))
+            spare[best] -= minutes
+            continue
+        # Cheapest completion: the teacher closest to fitting the section within the simulator cap.
+        options = [
+            (((minutes - free + 59) // 60) * 60, t_id)
+            for t_id, free in spare.items()
+            if ((minutes - free + 59) // 60) * 60 <= headroom[t_id]
+        ]
+        if not options:
+            continue
+        add, t_id = min(options)
+        extras[t_id] = extras.get(t_id, 0) + add
+        headroom[t_id] -= add
+        spare[t_id] = spare[t_id] + add - minutes
+    return extras
+
+
 def build_deterministic_analysis(
     req: AdvisorAnalyzeRequest,
 ) -> tuple[str, list[AdvisorBottleneck], list[AdvisorRecommendation], AdvisorPrivacyCodec]:
@@ -194,7 +226,18 @@ def build_deterministic_analysis(
             max(0, t.maxWeeklyMinutes + teacher_required_extra[t.id] - assigned_minutes_by_teacher[t.id] - reserved_minutes[t.id])
             for t in eligible
         )
-        if spare_mins < pending_mins:
+        section_extras = _section_granular_extras(
+            p_items, eligible, teacher_required_extra, assigned_minutes_by_teacher, reserved_minutes,
+        ) if spare_mins >= pending_mins else None
+        if section_extras:
+            # Pooled minutes suffice but no single teacher can take a whole section (one teacher per section).
+            load_affected_sessions += len(p_items)
+            load_course_names.append(course.name or course_id)
+            for t_id, add in section_extras.items():
+                teacher_required_extra[t_id] += add
+                for item in p_items:
+                    teacher_unlocked_sections[t_id].add(item.sectionId)
+        elif spare_mins < pending_mins:
             deficit = pending_mins - spare_mins
             load_affected_sessions += len(p_items)
             load_course_names.append(course.name or course_id)

@@ -327,3 +327,14 @@ test('validates PA-ASSISTANT-2 normative audit payload and enforces grounded cit
     },
   }, request))
 })
+
+test('validates course enablement patches', () => {
+  validateAcademicAdvisorPatch({ kind: 'enable_teacher_course', teacherId: 'SYN-T1', courseIds: ['SYN1'] })
+  for (const invalid of [
+    { kind: 'enable_teacher_course', teacherId: 'SYN-T1', courseIds: [] },
+    { kind: 'enable_teacher_course', teacherId: 'SYN-T1', courseIds: ['SYN1', 'SYN1'] },
+    { kind: 'enable_teacher_course', teacherId: ' ', courseIds: ['SYN1'] },
+    { kind: 'enable_teacher_course', courseIds: ['SYN1'] },
+    { kind: 'enable_teacher_course', teacherId: 'SYN-T1', courseIds: ['SYN1'], extra: true },
+  ]) assert.throws(() => validateAcademicAdvisorPatch(invalid), TypeError)
+})

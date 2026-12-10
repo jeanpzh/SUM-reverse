@@ -149,6 +149,16 @@ def run_cpsat_dry_run(req, recommendations, recommendation_ids, *, _section_reqs
                                 availability=ref_windows,
                             )
                         )
+        elif patch.kind == "enable_teacher_course":
+            idx = teacher_idx.get(patch.teacherId)
+            if idx is None:
+                raise ValueError("Unknown teacher in course enablement")
+            if any(cid not in course_idx for cid in patch.courseIds):
+                raise ValueError("Unknown course in course enablement")
+            teacher = teachers[idx]
+            added = [cid for cid in patch.courseIds if cid not in teacher.courseIds]
+            if added:
+                teachers[idx] = teacher.model_copy(update={"courseIds": [*teacher.courseIds, *added]})
         elif patch.kind == "restrict_teacher_availability":
             idx = teacher_idx.get(patch.teacherId)
             if idx is None:

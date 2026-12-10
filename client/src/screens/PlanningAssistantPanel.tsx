@@ -42,7 +42,7 @@ import {
   type AcademicAssistantTraceStep,
   type PlanningPeriod,
 } from '../data/academicScheduling'
-import { capitalizeFirst, formatHumanEntityLabel, formatNormativeAuditSummary } from '../data/miniChatLogic'
+import { capitalizeFirst, formatHumanEntityLabel, formatNormativeAuditSummary, isNoGainOption } from '../data/miniChatLogic'
 import { NormativeMarkdown } from '../components/ai-elements/NormativeMarkdown'
 import type { AssistantTurn, PlanningAssistant } from './usePlanningAssistant'
 
@@ -225,6 +225,7 @@ function OptionCard({
   const disabled = !canApply || !isCurrentProposal || isApplied || isLocked || isAnyApplying || option.patches.length === 0
 
   const preservesExisting = option.patches.some((patch) => patch.kind === 'preserve_existing_assignments')
+  const showApply = !isNoGainOption(option) || isApplied
   const buttonLabel = isApplying
     ? 'Aplicando…'
     : isApplied
@@ -310,17 +311,21 @@ function OptionCard({
               Ver horario
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant={option.recommended && isCurrentProposal && !isApplied ? 'solid' : 'outline'}
-            disabled={disabled}
-            title={isLocked && lockReason ? lockReason : undefined}
-            onClick={() => onApply(turnId, option)}
-          >
-            {isApplied ? <CheckIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
-            <span>{buttonLabel}</span>
-          </Button>
+          {showApply ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={option.recommended && isCurrentProposal && !isApplied ? 'solid' : 'outline'}
+              disabled={disabled}
+              title={isLocked && lockReason ? lockReason : undefined}
+              onClick={() => onApply(turnId, option)}
+            >
+              {isApplied ? <CheckIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
+              <span>{buttonLabel}</span>
+            </Button>
+          ) : (
+            <span className="planning-assistant__option-note">No conviene aplicarla</span>
+          )}
         </div>
       </div>
     </article>

@@ -274,3 +274,18 @@ test('restrict_teacher_availability, restrict_course_window, and preserve_existi
   assert.equal('priorityPreserveTeacherIds' in workspace.request, false)
   session.dispose()
 })
+
+test('course enablement patch adds the course to one teacher once and leaves others untouched', () => {
+  const teacher = (id: string, courseIds: string[]) => ({ id, name: id, courseIds, maxWeeklyMinutes: 600,
+    availability: [{ day: 1, startMinute: 480, endMinute: 1320 }] })
+  const before = { ...initialPlanningSessionState(), resources: { teachers: [teacher('SYN-T1', ['SYN1']), teacher('SYN-T2', ['SYN2'])], rooms: [] } }
+  const next = reducePlanningSession(before, { type: 'applyAdvisorPatches', patches: [
+    { kind: 'enable_teacher_course', teacherId: 'SYN-T2', courseIds: ['SYN1', 'SYN2'] },
+  ] })
+  assert.deepEqual(next.resources.teachers.map((t) => t.courseIds), [['SYN1'], ['SYN2', 'SYN1']])
+  assert.deepEqual(next.resources.teachers[0], before.resources.teachers[0])
+  const missing = reducePlanningSession(before, { type: 'applyAdvisorPatches', patches: [
+    { kind: 'enable_teacher_course', teacherId: 'SYN-NOPE', courseIds: ['SYN1'] },
+  ] })
+  assert.deepEqual(missing.resources.teachers.map((t) => t.courseIds), [['SYN1'], ['SYN2']])
+})

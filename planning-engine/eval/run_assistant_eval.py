@@ -29,7 +29,7 @@ ToolName = Literal[
     'get_schedule_summary', 'list_pending', 'explain_pending', 'get_bottlenecks',
     'list_review_observations', 'search_entities', 'get_teacher', 'get_course',
     'find_eligible_teachers', 'get_room_usage', 'list_operators', 'suggest_options',
-    'simulate', 'simulate_review_resolution', 'clarify_teacher_load_amount', 'compare',
+    'suggest_teacher_enablement', 'simulate', 'simulate_review_resolution', 'clarify_teacher_load_amount', 'compare',
     'query_regulations', 'get_load_cap', 'audit_proposal_normative',
 ]
 LEGACY_TOOL_EQUIVALENTS = {
@@ -59,7 +59,7 @@ class Expected(Strict):
     mustCallTools: list[ToolName]
     patchKinds: list[Literal[
         'increase_teacher_load', 'enable_planning_window',
-        'change_delivery_mode', 'incorporate_reference_resource',
+        'change_delivery_mode', 'incorporate_reference_resource', 'enable_teacher_course',
     ]]
     outcome: Literal['option', 'clarification', 'unsupported', 'answer']
     requireCitations: bool = False

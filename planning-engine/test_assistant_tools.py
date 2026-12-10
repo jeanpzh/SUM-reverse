@@ -152,7 +152,7 @@ def test_registry_owners_and_names():
     assert {s.name for s in tools_for("diagnosis")} == {"get_schedule_summary", "list_pending", "explain_pending", "get_bottlenecks", "list_review_observations", "audit_proposal_normative"}
     assert {s.name for s in tools_for("entity")} == {"search_entities", "get_teacher", "get_course", "find_eligible_teachers", "get_room_usage"}
     assert {s.name for s in tools_for("scenario")} == {
-        "list_operators", "suggest_options", "simulate", "simulate_review_resolution",
+        "list_operators", "suggest_options", "suggest_teacher_enablement", "simulate", "simulate_review_resolution",
         "clarify_teacher_load_amount", "compare", "list_review_observations",
     }
     assert {s.name for s in tools_for("normative")} == {"query_regulations", "get_load_cap", "audit_proposal_normative"}

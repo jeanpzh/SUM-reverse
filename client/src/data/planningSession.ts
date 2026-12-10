@@ -36,14 +36,14 @@ import type {
   AcademicAdjustment, AcademicAdvisorPatch, AcademicAllocationPolicy, AcademicCatalog, AcademicCourseWindowConstraint,
   AcademicDemandEstimate, AcademicDemandRequest, AcademicDemandSourceId, AcademicDraftList, AcademicDraftResume,
   AcademicDraftSaveRequest, AcademicDraftState, AcademicPlanningResources, AcademicProposal, AcademicPublicationRequest,
-  AcademicRequest, AcademicReviewDecision, AcademicReviewSubmission, AcademicSavedDraft, AcademicSeedAssignment,
+  AcademicRequest, AcademicReviewBulkConformity, AcademicReviewDecision, AcademicReviewSubmission, AcademicSavedDraft, AcademicSeedAssignment,
   AcademicTeacherReview, AcademicWorkspace,
 } from '../../../shared/programacion-academica-api.mjs'
 import {
   OBSERVED_AGGREGATE_2026_2_SOURCE_ID,
   PLANNING_LIMITS, academicPlanningErrorMessage, academicSectionCoverage, adjustAcademicProposal, aggregateAcademicBlocks, approveAcademicDraft,
   buildAcademicPlanningRequest, createAcademicPlanningDefaults, createAcademicProposal, estimateAcademicDemand,
-  fetchAcademicCatalog, fetchAcademicDrafts, forkAcademicDraft, publishAcademicDraft, respondAcademicTeacherReview,
+  fetchAcademicCatalog, fetchAcademicDrafts, forkAcademicDraft, publishAcademicDraft, respondAcademicTeacherReview, conformPendingAcademicTeacherReview,
   resumeAcademicDraft, saveAcademicDraft, submitAcademicTeacherReview, syntheticTeachingMetadata,
 } from './academicScheduling.ts'
 import type { PlanningPeriod, PlanningPolicy, ResolvedAggregateCourseDemand } from './academicScheduling.ts'
@@ -69,6 +69,7 @@ export interface PlanningSessionClient {
   resumeDraft(id: string, expectedVersion: number, signal?: AbortSignal): Promise<AcademicDraftResume>
   submitReview(id: string, request: AcademicReviewSubmission): Promise<AcademicSavedDraft>
   respondReview(id: string, request: AcademicReviewDecision): Promise<AcademicSavedDraft>
+  conformPendingReview(id: string, request: AcademicReviewBulkConformity): Promise<AcademicSavedDraft>
   approveDraft(id: string, expectedVersion: number): Promise<AcademicSavedDraft>
   publishDraft(id: string, request: AcademicPublicationRequest): Promise<AcademicSavedDraft>
   forkDraft(id: string, expectedVersion: number): Promise<AcademicSavedDraft>
@@ -84,6 +85,7 @@ export const defaultPlanningSessionClient: PlanningSessionClient = {
   resumeDraft: (id, expectedVersion, signal) => resumeAcademicDraft(id, expectedVersion, globalThis.fetch, signal),
   submitReview: (id, request) => submitAcademicTeacherReview(id, request),
   respondReview: (id, request) => respondAcademicTeacherReview(id, request),
+  conformPendingReview: (id, request) => conformPendingAcademicTeacherReview(id, request),
   approveDraft: (id, expectedVersion) => approveAcademicDraft(id, expectedVersion),
   publishDraft: (id, request) => publishAcademicDraft(id, request),
   forkDraft: (id, expectedVersion) => forkAcademicDraft(id, expectedVersion),
@@ -387,6 +389,15 @@ export function reducePlanningSession(state: PlanningSessionState, event: Planni
           nextResources = {
             teachers: [...nextResources.teachers, ...addedTeachers],
             rooms: [...nextResources.rooms, ...addedRooms],
+          }
+        } else if (patch.kind === 'enable_teacher_course') {
+          nextResources = {
+            ...nextResources,
+            teachers: nextResources.teachers.map((teacher) => {
+              if (teacher.id !== patch.teacherId) return teacher
+              const added = patch.courseIds.filter((courseId) => !teacher.courseIds.includes(courseId))
+              return added.length ? { ...teacher, courseIds: [...teacher.courseIds, ...added] } : teacher
+            }),
           }
         } else if (patch.kind === 'restrict_teacher_availability') {
           nextResources = {
@@ -1009,6 +1020,24 @@ export function createPlanningSession(client: PlanningSessionClient = defaultPla
         void refreshDrafts()
       } catch (error) {
         dispatch({ type: 'review/failed', message: error instanceof Error ? academicPlanningErrorMessage(error) : 'No se pudo guardar la respuesta local.' })
+      }
+    },
+
+    // Demo shortcut: the server records conformity for every pending teacher in one version.
+    async respondReviewAllConformity() {
+      const { id, version, review } = state.draft
+      if (!id || !version || !review || state.dirty || state.busy.draft) return
+      const pending = review.teachers.filter((teacher) => teacher.status === 'pending').length
+      if (!pending) return
+      const mutation = state.mutation
+      dispatch({ type: 'review/started' })
+      try {
+        const saved = await client.conformPendingReview(id, { expectedVersion: version, round: review.round })
+        dispatch({ type: 'review/succeeded', mutation, saved, message: `Conformidad registrada para ${pending} docentes · versión ${saved.version}.`,
+          staleMessage: 'Las conformidades se guardaron sobre la versión anterior; los cambios locales siguen pendientes de guardar.' })
+        void refreshDrafts()
+      } catch (error) {
+        dispatch({ type: 'review/failed', message: error instanceof Error ? academicPlanningErrorMessage(error) : 'No se pudieron registrar las conformidades.' })
       }
     },
   }

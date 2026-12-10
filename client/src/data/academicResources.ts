@@ -378,3 +378,8 @@ export function applyBulkRemoveRooms(selectedIds: string[], currentIncluded: Aca
   const { remaining: rooms, referenceMapping: nextMap } = applyBulkRemove(selectedIds, currentIncluded, referenceMapping)
   return { rooms, referenceMapping: nextMap }
 }
+
+export function formatWeeklyHours(minutes: number) {
+  const hours = minutes / 60
+  return Number.isInteger(hours) ? `${hours} h/sem` : `${hours.toFixed(1)} h/sem`
+}

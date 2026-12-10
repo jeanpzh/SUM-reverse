@@ -191,6 +191,12 @@ export function validateAcademicReviewDecision(value) {
   string(value.teacherId, 'teacherId')
   if (!['conformity', 'changes-requested'].includes(value.decision) || typeof value.observation !== 'string' || value.observation.length > 1000 || value.observation.trim() !== value.observation || (value.decision === 'changes-requested' && !value.observation)) throw new TypeError('Decisión u observación inválida')
 }
+// Demo shortcut: conformity for every pending teacher of the current round, saved as one version.
+export function validateAcademicReviewBulkConformity(value) {
+  object(value, ['expectedVersion', 'round'], 'reviewBulkConformity')
+  number(value.expectedVersion, 'expectedVersion', 1)
+  number(value.round, 'round', 1)
+}
 export function validateAcademicTeacherReview(value, version = Number.MAX_SAFE_INTEGER) {
   object(value, ['round', 'submittedVersion', 'submittedAt', 'teachers', 'history'], 'teacherReview')
   number(value.round, 'round', 1)
@@ -740,6 +746,15 @@ export function validateAcademicAdvisorPatch(value) {
     value.teacherIds.forEach(resourceId)
     value.roomIds.forEach(resourceId)
     if (!value.teacherIds.length && !value.roomIds.length) throw new TypeError('incorporate_reference_resource requiere al menos un recurso')
+    return
+  }
+  if (value.kind === 'enable_teacher_course') {
+    object(value, ['kind', 'teacherId', 'courseIds'], 'patch')
+    resourceId(value.teacherId)
+    const courseIds = array(value.courseIds, 'courseIds', 8)
+    if (!courseIds.length) throw new TypeError('courseIds vacío')
+    courseIds.forEach(resourceId)
+    if (new Set(courseIds).size !== courseIds.length) throw new TypeError('courseIds repetido')
     return
   }
   if (value.kind === 'restrict_teacher_availability') {

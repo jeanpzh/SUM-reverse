@@ -25,7 +25,9 @@ from assistant.tools import (
     DRY_RUN_PREFIX,
     OPTION_PREFIX,
     SIMULATOR_MAX_WEEKLY_MINUTES,
+    alias,
     analysis,
+    assigned_minutes,
     course_names,
     hours_label,
     proposal_of,
@@ -39,6 +41,7 @@ from models import (
     ChangeDeliveryModePatch,
     CourseWindowConstraint,
     EnablePlanningWindowPatch,
+    EnableTeacherCoursePatch,
     IncorporateReferenceResourcePatch,
     IncreaseTeacherLoadPatch,
     PreserveExistingAssignmentsPatch,
@@ -47,6 +50,7 @@ from models import (
     TeacherLoadAdjustment,
     TimeInterval,
 )
+from solver import is_eligible_for_course
 
 if TYPE_CHECKING:
     from assistant.contracts import TurnContext
@@ -149,6 +153,12 @@ class IncorporateReferenceResourceSpec(Strict):
         return self
 
 
+class EnableTeacherCourseSpec(Strict):
+    kind: Literal["enable_teacher_course"]
+    teacher: str = Field(min_length=1, max_length=40)
+    course_id: str = Field(min_length=1, max_length=64)
+
+
 class BlockedSlotSpec(Strict):
     day: int = Field(ge=1, le=7)
     start_minute: int = Field(ge=0, le=1439)
@@ -194,6 +204,7 @@ PatchSpec = Annotated[
     | EnablePlanningWindowSpec
     | ChangeDeliveryModeSpec
     | IncorporateReferenceResourceSpec
+    | EnableTeacherCourseSpec
     | RestrictTeacherAvailabilitySpec
     | RestrictCourseWindowSpec
     | PreserveExistingAssignmentsSpec,
@@ -203,6 +214,10 @@ PatchSpec = Annotated[
 
 class ListOperatorsArgs(Strict):
     pass
+
+
+class SuggestTeacherEnablementArgs(Strict):
+    course_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class SuggestOptionsArgs(Strict):
@@ -344,6 +359,10 @@ def patch_details(patches: list[AcademicAdvisorPatch], teacher_names: dict[str, 
             )
             extra = f" (+{len(p.adjustments) - 3})" if len(p.adjustments) > 3 else ""
             lines.append(f"Ampliar tope a {len(p.adjustments)} docente(s): {sample}{extra} · Requiere autorización externa")
+        elif p.kind == "enable_teacher_course":
+            who = teacher_names.get(p.teacherId, "DOCENTE_DESCONOCIDO")
+            what = ", ".join(names.get(cid, cid) for cid in p.courseIds)
+            lines.append(f"Habilitar a {who} para {what} · Confirmar idoneidad con la escuela")
         elif p.kind == "restrict_teacher_availability":
             who = teacher_names.get(p.teacherId, "DOCENTE_DESCONOCIDO")
             lines.append(f"Bloquear disponibilidad de {who}: {_fmt_intervals(p.blockedIntervals)}")
@@ -374,6 +393,8 @@ def compact_option_summary(patches: list[AcademicAdvisorPatch]) -> str:
             tags.append(f"dividir {len(p.courseIds)} cursos largos")
         elif p.kind == "increase_teacher_load":
             tags.append(f"ampliar tope a {len(p.adjustments)} docente(s)")
+        elif p.kind == "enable_teacher_course":
+            tags.append(f"habilitar docente en {len(p.courseIds)} curso(s)")
         elif p.kind == "restrict_teacher_availability":
             if len(teacher_blocks) == 1:
                 tags.append(f"bloquear {_fmt_intervals(p.blockedIntervals)}")
@@ -467,7 +488,7 @@ def store_option(
         return option
     req = proposal_of(ctx)
     option_id = f"O{len(ctx.ledger.options) + 1}"
-    requires_auth = any(p.kind == "increase_teacher_load" for p in patches)
+    requires_auth = any(p.kind in ("increase_teacher_load", "enable_teacher_course") for p in patches)
     option = ScenarioOption(
         id=option_id,
         label=label,
@@ -536,6 +557,11 @@ _OPERATORS = [
         "rule": "Al menos un docente o ambiente que aún no esté en el borrador.",
     },
     {
+        "kind": "enable_teacher_course",
+        "args": {"teacher": "DOCENTE_NNN (docente del borrador)", "course_id": "courseId"},
+        "rule": "Habilita a un docente del borrador para dictar un curso que hoy no tiene habilitado. Requiere confirmar idoneidad.",
+    },
+    {
         "kind": "restrict_teacher_availability",
         "args": {"teacher": "DOCENTE_NNN", "blocked_intervals": "list[{day: 1..7, start_minute, end_minute}]"},
         "rule": "Resta los bloques bloqueados de la disponibilidad del docente.",
@@ -580,6 +606,7 @@ def _resolve_specs(ctx: "TurnContext", specs: list) -> list[AcademicAdvisorPatch
     ref_teachers: list[str] = []
     ref_rooms: list[str] = []
     blocked_by_teacher: dict[str, list[TimeInterval]] = {}
+    enable_by_teacher: dict[str, list[str]] = {}
     course_windows: list[RestrictCourseWindowPatch] = []
     preserve_existing = False
     preserve_manual_only = False
@@ -628,6 +655,18 @@ def _resolve_specs(ctx: "TurnContext", specs: list) -> list[AcademicAdvisorPatch
         elif spec.kind == "preserve_existing_assignments":
             preserve_existing = True
             preserve_manual_only = preserve_manual_only or spec.preserve_manual_only
+        elif spec.kind == "enable_teacher_course":
+            t_id = teacher_id(spec.teacher)
+            teacher = draft.get(t_id)
+            if teacher is None:
+                raise ToolRejected("invalid_args", "El docente debe pertenecer al borrador; para docentes de referencia usa incorporate_reference_resource.")
+            if spec.course_id not in course_ids:
+                raise ToolRejected("invalid_args", f"Curso desconocido: {spec.course_id}")
+            if spec.course_id in teacher.courseIds:
+                raise ToolRejected("invalid_args", "El docente ya está habilitado para ese curso.")
+            bucket = enable_by_teacher.setdefault(t_id, [])
+            if spec.course_id not in bucket:
+                bucket.append(spec.course_id)
         else:
             for alias in spec.teachers:
                 t_id = teacher_id(alias)
@@ -650,6 +689,8 @@ def _resolve_specs(ctx: "TurnContext", specs: list) -> list[AcademicAdvisorPatch
         patches.append(ChangeDeliveryModePatch(courseIds=split))
     if ref_teachers or ref_rooms:
         patches.append(IncorporateReferenceResourcePatch(teacherIds=ref_teachers, roomIds=ref_rooms))
+    for t_id, enabled in enable_by_teacher.items():
+        patches.append(EnableTeacherCoursePatch(teacherId=t_id, courseIds=enabled))
     for t_id, blocked in blocked_by_teacher.items():
         patches.append(RestrictTeacherAvailabilityPatch(teacherId=t_id, blockedIntervals=blocked))
     patches.extend(course_windows)
@@ -683,6 +724,9 @@ def _simulate_label(ctx: "TurnContext", patches: list[AcademicAdvisorPatch]) -> 
             parts.append("dividir " + ", ".join(patch.courseIds))
         elif isinstance(patch, IncorporateReferenceResourcePatch):
             parts.append("incorporar recursos de referencia")
+        elif isinstance(patch, EnableTeacherCoursePatch):
+            who = ctx.privacy.alias_for(patch.teacherId) or "docente"
+            parts.append(f"habilitar a {who} en {', '.join(patch.courseIds)}")
         elif isinstance(patch, RestrictTeacherAvailabilityPatch):
             who = ctx.privacy.alias_for(patch.teacherId) or "docente"
             parts.append(f"bloquear {_fmt_intervals(patch.blockedIntervals)} · {who}")
@@ -900,6 +944,12 @@ def suggest_options(ctx: "TurnContext", args: SuggestOptionsArgs) -> dict:
         store_option(ctx, label, [by_id[i].patch for i in rec_ids], rec_ids, impact, recommended=(idx == recommended_idx))
         for idx, (label, rec_ids, impact, _auth) in enumerate(evaluated[:MAX_SUGGESTED_OPTIONS])
     ]
+    if not any(improves(o.impact) for o in options):
+        shortfall_courses = list(dict.fromkeys(p.courseId for p in req.pending))
+        if len(shortfall_courses) == 1 and ctx.budget.dry_runs < ctx.budget.max_dry_runs:
+            enabled, _ = enablement_options(ctx, shortfall_courses[0], limit=max(1, min(MAX_ENABLEMENT_CANDIDATES, ctx.budget.max_dry_runs - ctx.budget.dry_runs)))
+            if enabled:
+                options = [*enabled, *options]
     ctx.ledger.gaps.extend(g for g in gaps if g not in ctx.ledger.gaps)
     return {
         "options": [option_view(o) for o in options],
@@ -907,6 +957,142 @@ def suggest_options(ctx: "TurnContext", args: SuggestOptionsArgs) -> dict:
         "simulatedRuns": runs,
         "appliedConstraints": sorted(kinds & {"avoid_saturday", "avoid_afternoon", "avoid_load_increase", "avoid_split", "preserve_existing"}),
         "gaps": gaps,
+    }
+
+
+MAX_ENABLEMENT_CANDIDATES = 2
+
+
+def _improves(imp: AdvisorVerifiedImpact) -> bool:
+    return imp.projectedCompleteSections > imp.currentCompleteSections or imp.projectedScheduledSessions > imp.currentScheduledSessions
+
+
+def _dry_run_many(ctx: "TurnContext", patch_sets: list[list[AcademicAdvisorPatch]]) -> list[tuple[AdvisorVerifiedImpact, bool] | None]:
+    """Dry-run several patch sets, in parallel on cache misses; None when the turn budget ran out."""
+    req = proposal_of(ctx)
+    fp = _proposal_fingerprint(ctx)
+    sreqs = section_reqs(ctx)
+    results: list[tuple[AdvisorVerifiedImpact, bool] | None] = [None] * len(patch_sets)
+    misses: list[tuple[int, list[AdvisorRecommendation], str]] = []
+    for idx, patches in enumerate(patch_sets):
+        recs = adhoc_recommendations(patches)
+        pkey = patch_key(patches)
+        hit = ctx.cache.get(DRY_RUN_PREFIX + pkey)
+        if hit is None:
+            with _GLOBAL_DRY_RUN_LOCK:
+                hit = _GLOBAL_DRY_RUN_CACHE.get((fp, pkey))
+                if hit is not None:
+                    _GLOBAL_DRY_RUN_CACHE.move_to_end((fp, pkey))
+                    ctx.cache[DRY_RUN_PREFIX + pkey] = hit
+        if hit is not None:
+            results[idx] = (hit.model_copy(update={"recommendationIds": [r.id for r in recs]}), True)
+        elif ctx.budget.dry_runs + len(misses) < ctx.budget.max_dry_runs:
+            misses.append((idx, recs, pkey))
+
+    def _solve(item):
+        i, recs, pk = item
+        return i, pk, run_cpsat_dry_run(req, recs, [r.id for r in recs], _section_reqs=sreqs)
+
+    if misses:
+        with ThreadPoolExecutor(max_workers=min(3, len(misses))) as pool:
+            for i, pk, impact in pool.map(_solve, misses):
+                ctx.budget.dry_runs += 1
+                ctx.cache[DRY_RUN_PREFIX + pk] = impact
+                with _GLOBAL_DRY_RUN_LOCK:
+                    _GLOBAL_DRY_RUN_CACHE[(fp, pk)] = impact
+                    _GLOBAL_DRY_RUN_CACHE.move_to_end((fp, pk))
+                    while len(_GLOBAL_DRY_RUN_CACHE) > _GLOBAL_DRY_RUN_CACHE_MAX:
+                        _GLOBAL_DRY_RUN_CACHE.popitem(last=False)
+                results[i] = (impact, False)
+    return results
+
+
+def _enablement_course(ctx: "TurnContext", course_id: str | None) -> str | None:
+    req = proposal_of(ctx)
+    known = {c.courseId for c in req.courses}
+    if course_id:
+        if course_id not in known:
+            raise ToolRejected("invalid_args", f"Curso desconocido: {course_id}")
+        return course_id
+    pending_courses = list(dict.fromkeys(p.courseId for p in req.pending))
+    if len(pending_courses) == 1:
+        return pending_courses[0]
+    refs = [*(getattr(ctx.incomingContext, "focusedEntities", None) or []), *ctx.ledger.focusedEntities]
+    focused = [e.id for e in refs if e.kind == "course"]
+    return focused[-1] if focused and focused[-1] in known else None
+
+
+def enablement_candidates(ctx: "TurnContext", course_id: str, limit: int) -> list[str]:
+    """Active teachers not yet enabled for the course, with room for a whole pending section."""
+    req = proposal_of(ctx)
+    course = next(c for c in req.courses if c.courseId == course_id)
+    has_policy = req.planningPolicy is not None
+    pending_by_section: dict[str, int] = {}
+    for p in req.pending:
+        if p.courseId == course_id:
+            pending_by_section[p.sectionId] = pending_by_section.get(p.sectionId, 0) + p.durationMinutes
+    need = max(pending_by_section.values(), default=sum(ws.durationMinutes for ws in course.weeklySessions))
+    used = assigned_minutes(ctx)
+    cycle_by_course = {c.courseId: c.cycle for c in req.courses}
+    ranked: list[tuple[int, int, int, str]] = []
+    for t in req.teachers:
+        if course_id in t.courseIds:
+            continue
+        if not is_eligible_for_course(t.model_copy(update={"courseIds": [*t.courseIds, course_id]}), course_id, has_policy):
+            continue
+        spare = t.maxWeeklyMinutes - used.get(t.id, 0)
+        if spare < need:
+            continue
+        affinity = sum(1 for cid in t.courseIds if course.cycle is not None and cycle_by_course.get(cid) == course.cycle)
+        available = sum(w.endMinute - w.startMinute for w in t.availability)
+        ranked.append((-spare, -affinity, -available, t.id))
+    ranked.sort()
+    return [row[3] for row in ranked[:limit]]
+
+
+def enablement_options(ctx: "TurnContext", course_id: str, limit: int = MAX_ENABLEMENT_CANDIDATES) -> tuple[list[ScenarioOption], list[str]]:
+    """Verified options that enable one extra teacher for the course; returns (improving options, evaluated ids)."""
+    candidates = enablement_candidates(ctx, course_id, limit)
+    if not candidates:
+        return [], []
+    preserve = "preserve_existing" in _active_constraint_kinds(ctx)
+    patch_sets: list[list[AcademicAdvisorPatch]] = [
+        [EnableTeacherCoursePatch(teacherId=t_id, courseIds=[course_id]), *([PreserveExistingAssignmentsPatch()] if preserve else [])]
+        for t_id in candidates
+    ]
+    results = _dry_run_many(ctx, patch_sets)
+    names = course_names(proposal_of(ctx))
+    options: list[ScenarioOption] = []
+    evaluated: list[str] = []
+    for t_id, patches, result in zip(candidates, patch_sets, results):
+        if result is None:
+            continue
+        evaluated.append(t_id)
+        impact, _cached = result
+        if not _improves(impact):
+            continue
+        label = f"Habilitar a {alias(ctx, t_id)} en {names.get(course_id, course_id)}"
+        rec_ids = [r.id for r in adhoc_recommendations(patches)]
+        options.append(store_option(ctx, label[:80], patches, rec_ids, impact, recommended=not options))
+    if len(results) > len(evaluated):
+        gap = "Se alcanzó el límite de simulaciones CP-SAT del turno; no se evaluaron todos los docentes candidatos."
+        if gap not in ctx.ledger.gaps:
+            ctx.ledger.gaps.append(gap)
+    return options, evaluated
+
+
+def suggest_teacher_enablement(ctx: "TurnContext", args: SuggestTeacherEnablementArgs) -> dict:
+    course_id = _enablement_course(ctx, args.course_id)
+    if course_id is None:
+        return {"options": [], "reason": "course_required", "pendingCourses": sorted({p.courseId for p in proposal_of(ctx).pending})[:8]}
+    options, evaluated = enablement_options(ctx, course_id)
+    return {
+        "courseId": course_id,
+        "options": [option_view(o) for o in options],
+        "optionIds": [o.id for o in options],
+        "evaluatedTeachers": [alias(ctx, t_id) for t_id in evaluated],
+        **({} if options else {"reason": "no_candidates" if not evaluated else "no_improvement"}),
+        "note": "Cada opción habilita a un solo docente; son alternativas excluyentes, no se habilita a todos. Habilitar un curso requiere confirmar la idoneidad del docente con la escuela.",
     }
 
 
