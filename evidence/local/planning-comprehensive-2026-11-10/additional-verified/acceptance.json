@@ -1,0 +1,280 @@
+{
+  "source": "Fresh owned isolated synthetic React/Nest/Python stack, no cloud calls; explicit network delay/failure injections only",
+  "results": [
+    {
+      "name": "empty-workspace-six-destinations",
+      "passed": true,
+      "durationMs": 14437,
+      "details": [
+        {
+          "configurationOnlySaveEnabled": true
+        }
+      ],
+      "http": []
+    },
+    {
+      "name": "generation-failure-can-be-retried-without-fake-proposal",
+      "passed": true,
+      "durationMs": 3554,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "resource-modal-edit-survives-navigation",
+      "passed": true,
+      "durationMs": 4054,
+      "details": [],
+      "http": []
+    },
+    {
+      "name": "invalid-adjustment-does-not-change-schedule",
+      "passed": true,
+      "durationMs": 3653,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas/15dfcf7a-a5d5-4d74-a5d7-d44d90423419/ajustes",
+          "status": 422
+        }
+      ]
+    },
+    {
+      "name": "save-network-error-preserves-work-and-retries",
+      "passed": true,
+      "durationMs": 3866,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "advisor-saving-state-explains-global-block",
+      "passed": true,
+      "durationMs": 7866,
+      "details": [
+        {
+          "disabledDuringSave": true,
+          "globalSaveLabel": "Guardando…",
+          "nearbyReason": null
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "responsive-open-rail-does-not-silently-block-workspace",
+      "passed": false,
+      "durationMs": 6914,
+      "error": "Resizing an open rail should not open a blocking modal without explicit intent (UX finding)\n\ntrue !== false\n",
+      "stack": "AssertionError [ERR_ASSERTION]: Resizing an open rail should not open a blocking modal without explicit intent (UX finding)\n\ntrue !== false\n\n    at async.page.page (file:///home/ubuntu/projects/SUM-reverse/client/scripts/planning-audit/interactions.mjs:102:12)\n    at async file:///home/ubuntu/projects/SUM-reverse/client/scripts/verify-planning-comprehensive.mjs:32:4",
+      "errors": [],
+      "external": [],
+      "details": [
+        {
+          "modalAfterResize": true,
+          "bodyPointerEvents": "none",
+          "advisorAccessibleCount": 0
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        }
+      ],
+      "url": "http://127.0.0.1:6446/local/programacion-academica?etapa=horario"
+    },
+    {
+      "name": "mobile-menu-assistant-close-and-focus",
+      "passed": true,
+      "durationMs": 6758,
+      "details": [],
+      "http": []
+    },
+    {
+      "name": "complete-draft-review-approval-publication-and-fork",
+      "passed": true,
+      "durationMs": 26268,
+      "details": [
+        {
+          "proposalStatus": "complete",
+          "states": [
+            "draft",
+            "in-review",
+            "ready-for-approval",
+            "approved",
+            "published"
+          ],
+          "forked": true
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/c28e6444-276e-4bb6-9e5b-14c5b07ea1ff/continuar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/c28e6444-276e-4bb6-9e5b-14c5b07ea1ff/revision/enviar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/c28e6444-276e-4bb6-9e5b-14c5b07ea1ff/revision/responder",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/c28e6444-276e-4bb6-9e5b-14c5b07ea1ff/aprobar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/c28e6444-276e-4bb6-9e5b-14c5b07ea1ff/publicar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/c28e6444-276e-4bb6-9e5b-14c5b07ea1ff/nuevo-borrador",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "teacher-observation-blocks-approval",
+      "passed": true,
+      "durationMs": 10132,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/e2d98fc2-fca9-49bd-8f8a-1ca36c11f5c6/revision/enviar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/e2d98fc2-fca9-49bd-8f8a-1ca36c11f5c6/revision/responder",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "stale-save-does-not-overwrite-newer-version",
+      "passed": true,
+      "durationMs": 6942,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 409
+        }
+      ]
+    },
+    {
+      "name": "demand-two-sources-preserve-manual-demand",
+      "passed": true,
+      "durationMs": 4401,
+      "details": [
+        {
+          "source": "existing-regular-v1",
+          "population": 2
+        },
+        {
+          "source": "independent-120-v1",
+          "population": 120
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/demanda/estimar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/demanda/estimar",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "manual-valid-slot-updates-version-and-preserves-duration",
+      "passed": true,
+      "durationMs": 5760,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas/c6b0c100-7e9a-41cf-825d-0c38304773c0/ajustes",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "changing-demand-invalidates-saved-schedule-and-resumes-config-only",
+      "passed": true,
+      "durationMs": 20255,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/9c4272fe-78be-47ba-ab1c-4dcd86e3cbe6/continuar",
+          "status": 200
+        }
+      ]
+    }
+  ]
+}

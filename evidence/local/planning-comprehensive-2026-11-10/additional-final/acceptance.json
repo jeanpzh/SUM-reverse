@@ -1,0 +1,124 @@
+{
+  "source": "Fresh owned isolated synthetic React/Nest/Python stack, no cloud calls; explicit network delay/failure injections only",
+  "results": [
+    {
+      "name": "empty-workspace-six-destinations",
+      "passed": true,
+      "durationMs": 13971,
+      "details": [
+        {
+          "configurationOnlySaveEnabled": true
+        }
+      ],
+      "http": []
+    },
+    {
+      "name": "generation-failure-can-be-retried-without-fake-proposal",
+      "passed": true,
+      "durationMs": 3656,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "resource-modal-edit-survives-navigation",
+      "passed": true,
+      "durationMs": 4223,
+      "details": [],
+      "http": []
+    },
+    {
+      "name": "invalid-adjustment-does-not-change-schedule",
+      "passed": true,
+      "durationMs": 3603,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas/d3c3cfd1-f435-4454-bbff-847052da5087/ajustes",
+          "status": 422
+        }
+      ]
+    },
+    {
+      "name": "save-network-error-preserves-work-and-retries",
+      "passed": true,
+      "durationMs": 3761,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "advisor-saving-state-explains-global-block",
+      "passed": true,
+      "durationMs": 7880,
+      "details": [
+        {
+          "disabledDuringSave": true,
+          "globalSaveLabel": "Guardando…",
+          "nearbyReason": null
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "responsive-open-rail-does-not-silently-block-workspace",
+      "passed": false,
+      "durationMs": 6770,
+      "error": "Resizing an open rail should not open a blocking modal without explicit intent (UX finding)\n\ntrue !== false\n",
+      "stack": "AssertionError [ERR_ASSERTION]: Resizing an open rail should not open a blocking modal without explicit intent (UX finding)\n\ntrue !== false\n\n    at async.page.page (file:///home/ubuntu/projects/SUM-reverse/client/scripts/planning-audit/interactions.mjs:102:12)\n    at async file:///home/ubuntu/projects/SUM-reverse/client/scripts/verify-planning-comprehensive.mjs:29:4",
+      "errors": [],
+      "external": [],
+      "details": [
+        {
+          "modalAfterResize": true,
+          "bodyPointerEvents": "none",
+          "advisorAccessibleCount": 0
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        }
+      ],
+      "url": "http://127.0.0.1:6346/local/programacion-academica?etapa=horario"
+    },
+    {
+      "name": "mobile-menu-assistant-close-and-focus",
+      "passed": false,
+      "durationMs": 2792,
+      "error": "Navigation preparacion/cursos",
+      "stack": "AssertionError [ERR_ASSERTION]: Navigation preparacion/cursos\n    at nav (file:///home/ubuntu/projects/SUM-reverse/client/scripts/planning-audit/helpers.mjs:15:10)\n    at async interactionScenarios (file:///home/ubuntu/projects/SUM-reverse/client/scripts/planning-audit/interactions.mjs:113:5)\n    at async file:///home/ubuntu/projects/SUM-reverse/client/scripts/verify-planning-comprehensive.mjs:29:4",
+      "errors": [],
+      "external": [],
+      "details": [],
+      "http": [],
+      "url": "http://127.0.0.1:6346/local/programacion-academica?etapa=preparacion&vista=resumen"
+    }
+  ]
+}

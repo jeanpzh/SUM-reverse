@@ -1,0 +1,17 @@
+{
+  "head": "b2e3b3db0027d9e9dceeb1edf7048f46daf5442c",
+  "sourceClass": "observed",
+  "date": "2026-11-10",
+  "fileSha256": {
+    "client/src/screens/AcademicScheduling.tsx": "6a8fe922f160bf9f205dcd5d6047a4f2cddbcb2f1efd189d27484534f6c9248e",
+    "client/src/screens/useNormativeChat.ts": "945f6f560deb64bfd93bad9fcfe8420a8561c56b0dfeadfe7cf15460f664a7b6",
+    "client/src/screens/PlanningNormativeChat.tsx": "ea026228d5dcd563080d75bedbfb69043e278ae59b4b61dfdec676c8aee77424",
+    "client/src/screens/PlanningContextPanel.css": "6a00c2c97ce91830f3dcb2949436e9a9007b400f20d7203d7f97828795478579",
+    "shared/prototype-teacher-profiles.mjs": "783f74b14e00185a8283e543dfb48c38e26ebca0230171093e9a7e321d3e1fc3",
+    "planning-engine/normative.py": "e3d989e302b66190f0a9c94980017c57fe7453d3ef839aea94c507cda7a67375",
+    "planning-engine/normative_relevance.py": "734febefff94ff89f117ee988e1b5b0fa62cadc7057a799c293b65ffdf159615",
+    "planning-engine/normative_answer.py": "c19e897052cd8593da6421e9173063ce36c05beb8385d550862048f2f632a254"
+  },
+  "additionalPassed": 13,
+  "additionalTotal": 14
+}

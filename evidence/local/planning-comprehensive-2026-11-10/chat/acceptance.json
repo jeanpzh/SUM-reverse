@@ -1,0 +1,12 @@
+{
+  "source": "Own local synthetic stack at http://127.0.0.1:6046; injected transport error",
+  "results": [
+    "no-query-on-mount",
+    "real-api-response-and-history",
+    "close-reopen-fullwidth-preserve-conversation",
+    "mobile-sidebar-and-context-reset",
+    "transport-error-and-retry",
+    "cancel-pending-query"
+  ],
+  "errors": []
+}

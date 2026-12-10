@@ -1,0 +1,72 @@
+{
+  "source": "Actual UI -> own synthetic NestJS/Python; no model calls or transport mocking",
+  "before": {
+    "components": 13,
+    "required": 332,
+    "completeSections": 6,
+    "totalSections": 166,
+    "pendingComponents": 319,
+    "status": "search-limit"
+  },
+  "defaultSimulation": {
+    "currentScheduledSessions": 13,
+    "projectedScheduledSessions": 243,
+    "requiredSessions": 332,
+    "currentCompleteSections": 6,
+    "projectedCompleteSections": 124,
+    "totalSections": 166,
+    "recommendationIds": [
+      "rec-enable-planning-window"
+    ],
+    "solverStatus": "search-limit"
+  },
+  "invalidated": {
+    "applyDisabled": true,
+    "describedBy": "_r_1k_",
+    "selectedIds": [
+      "rec-enable-planning-window",
+      "rec-change-delivery-mode"
+    ]
+  },
+  "simulation": {
+    "currentScheduledSessions": 13,
+    "projectedScheduledSessions": 243,
+    "requiredSessions": 332,
+    "currentCompleteSections": 6,
+    "projectedCompleteSections": 124,
+    "totalSections": 166,
+    "recommendationIds": [
+      "rec-change-delivery-mode",
+      "rec-enable-planning-window"
+    ],
+    "solverStatus": "search-limit"
+  },
+  "after": {
+    "components": 243,
+    "required": 332,
+    "completeSections": 124,
+    "totalSections": 166,
+    "pendingComponents": 89,
+    "status": "search-limit"
+  },
+  "appliedRequest": {
+    "planningPolicy": {
+      "revision": "FISI-PLANNING-1",
+      "period": "2027-I",
+      "allowAfternoon": true,
+      "allowSaturday": true
+    },
+    "deliveryModes": [
+      "continuous",
+      "split"
+    ]
+  },
+  "changedTeacherLoads": [],
+  "gain": {
+    "components": 230,
+    "completeSections": 118
+  },
+  "visibleOutcome": 1,
+  "failure": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('#planning-page-title') to be visible\n",
+  "errors": []
+}

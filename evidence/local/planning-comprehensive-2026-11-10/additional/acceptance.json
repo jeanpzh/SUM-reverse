@@ -1,0 +1,89 @@
+{
+  "source": "Fresh owned isolated synthetic React/Nest/Python stack, no cloud calls; explicit network delay/failure injections only",
+  "results": [
+    {
+      "name": "empty-workspace-six-destinations",
+      "passed": false,
+      "durationMs": 16775,
+      "error": "Expected values to be strictly equal:\n\nfalse !== true\n",
+      "errors": [],
+      "external": [],
+      "details": [],
+      "http": [],
+      "url": "http://127.0.0.1:6246/local/programacion-academica?etapa=preparacion&vista=resumen"
+    },
+    {
+      "name": "generation-failure-can-be-retried-without-fake-proposal",
+      "passed": true,
+      "durationMs": 3665,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "resource-modal-edit-survives-navigation",
+      "passed": true,
+      "durationMs": 3423,
+      "details": [],
+      "http": []
+    },
+    {
+      "name": "invalid-adjustment-does-not-change-schedule",
+      "passed": false,
+      "durationMs": 2924,
+      "error": "locator.count: SyntaxError: Failed to execute 'querySelectorAll' on 'Element': '[data-section-id=\"section:[\"INE002\",1]\"]' is not a valid selector.\n    at query (<anonymous>:5720:41)\n    at <anonymous>:5730:7\n    at SelectorEvaluatorImpl._cached (<anonymous>:5507:20)\n    at SelectorEvaluatorImpl._queryCSS (<anonymous>:5717:17)\n    at SelectorEvaluatorImpl._querySimple (<anonymous>:5597:19)\n    at <anonymous>:5545:29\n    at SelectorEvaluatorImpl._cached (<anonymous>:5507:20)\n    at SelectorEvaluatorImpl.query (<anonymous>:5538:19)\n    at Object.query (<anonymous>:5752:44)\n    at <anonymous>:5710:21",
+      "errors": [],
+      "external": [],
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        }
+      ],
+      "url": "http://127.0.0.1:6246/local/programacion-academica?etapa=horario"
+    },
+    {
+      "name": "save-network-error-preserves-work-and-retries",
+      "passed": true,
+      "durationMs": 3947,
+      "details": [],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "advisor-saving-state-explains-global-block",
+      "passed": true,
+      "durationMs": 8109,
+      "details": [
+        {
+          "disabledDuringSave": true,
+          "globalSaveLabel": "Guardando…",
+          "nearbyReason": null
+        }
+      ],
+      "http": [
+        {
+          "path": "/api/local/programacion-academica/v1/propuestas",
+          "status": 200
+        },
+        {
+          "path": "/api/local/programacion-academica/v1/borradores/guardar",
+          "status": 200
+        }
+      ]
+    }
+  ]
+}

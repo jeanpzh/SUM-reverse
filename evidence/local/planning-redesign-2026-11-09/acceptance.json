@@ -1,23 +1,13 @@
 {
-  "source": "Dedicated stack: built-in operator-confirmed entirely synthetic academic seed, fresh /tmp draft store, extractive local normative corpus, disabled LLM; normative transport-error scenario explicitly injected",
+  "source": "Own built-in synthetic stack; disabled LLM; public reviewed corpus; no snapshots or live AWS",
   "base": "http://127.0.0.1:5436",
   "results": [
-    {
-      "id": "responsive-stages-and-200-percent-reflow",
-      "passed": true
-    },
-    {
-      "id": "student-and-module-chooser-stay-outside-planning-shell",
-      "passed": true
-    },
-    {
-      "id": "no-browser-exceptions-or-external-requests",
-      "passed": true
-    }
+    "no-query-on-mount-or-open",
+    "empty-evidence-has-one-visible-conclusion",
+    "partial-evidence-keyboard-disclosure-and-metadata",
+    "transport-error-retry-and-cancel-remain-explicit",
+    "history-preserved-and-mobile-reflows",
+    "advisor-shows-measured-impact-and-keeps-mutation-explicit"
   ],
-  "errors": [],
-  "external": [],
-  "requests": [],
-  "responses": [],
-  "savedDraftId": null
+  "errors": []
 }
