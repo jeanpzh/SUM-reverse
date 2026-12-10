@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SUM-reverse System Architecture",
+    "subtitle": "Programación Académica, NestJS Core, OR-Tools CP-SAT & Hybrid AI Advisor",
+    "locale": "es",
+    "output": "sum-reverse-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/jeanpzh/SUM-reverse.git",
+      "provider": "github",
+      "link_mode": "local-only",
+      "revision": "53f9251cd11afe9254601fa24c2da9c13508496b"
+    }
+  },
+  "components": [
+    {
+      "id": "planner_user",
+      "type": "external",
+      "label": "Director Académico",
+      "sublabel": "Browser Web :5413",
+      "icon": "person",
+      "pos": [40, 60],
+      "size": [130, 64],
+      "sources": [
+        {
+          "path": "client/src/screens/AcademicScheduling.tsx",
+          "line": 1,
+          "end_line": 20,
+          "label": "Pantalla principal"
+        }
+      ]
+    },
+    {
+      "id": "client_ui",
+      "type": "frontend",
+      "label": "UI Programación",
+      "sublabel": "React 19 + TanStack",
+      "icon": "frontend",
+      "pos": [270, 60],
+      "size": [140, 64],
+      "sources": [
+        {
+          "path": "client/src/screens/AcademicScheduling.tsx",
+          "line": 21,
+          "end_line": 50,
+          "label": "Estado de borrador"
+        }
+      ]
+    },
+    {
+      "id": "shared_contracts",
+      "type": "security",
+      "label": "Contrato & Políticas",
+      "sublabel": "Wire Schemas & Reglas",
+      "icon": "security",
+      "pos": [270, 220],
+      "size": [140, 64],
+      "sources": [
+        {
+          "path": "shared/programacion-academica-api.mjs",
+          "line": 1,
+          "end_line": 30,
+          "label": "Esquemas canónicos"
+        }
+      ]
+    },
+    {
+      "id": "backend_api",
+      "type": "backend",
+      "label": "NestJS Core Backend",
+      "sublabel": "REST API :3000 / :3210",
+      "icon": "backend",
+      "pos": [510, 60],
+      "size": [150, 64],
+      "sources": [
+        {
+          "path": "backend/src/app.module.ts",
+          "line": 1,
+          "end_line": 35,
+          "label": "Módulos de dominio"
+        }
+      ]
+    },
+    {
+      "id": "data_store",
+      "type": "database",
+      "label": "Store de Borradores",
+      "sublabel": "Actores & Publicaciones",
+      "icon": "database",
+      "pos": [510, 220],
+      "size": [150, 64],
+      "sources": [
+        {
+          "path": "backend/src/programacion-academica/demo-proposal.service.ts",
+          "line": 1,
+          "end_line": 30,
+          "label": "Propuesta y persistencia"
+        }
+      ]
+    },
+    {
+      "id": "planning_client",
+      "type": "backend",
+      "label": "Planning Engine Client",
+      "sublabel": "Despacho & Fallback",
+      "icon": "backend",
+      "pos": [760, 60],
+      "size": [150, 64],
+      "sources": [
+        {
+          "path": "backend/src/programacion-academica/demo.controller.ts",
+          "line": 1,
+          "end_line": 30,
+          "label": "Controlador de resolución"
+        }
+      ]
+    },
+    {
+      "id": "python_solver",
+      "type": "backend",
+      "label": "OR-Tools CP-SAT",
+      "sublabel": "FastAPI :3220 /v1/solve",
+      "icon": "backend",
+      "pos": [1030, 60],
+      "size": [150, 64],
+      "sources": [
+        {
+          "path": "backend/src/programacion-academica/schedule.types.ts",
+          "line": 1,
+          "end_line": 30,
+          "label": "Tipos de resolución"
+        }
+      ]
+    },
+    {
+      "id": "ai_advisor",
+      "type": "backend",
+      "label": "Asesor Académico IA",
+      "sublabel": "LangChain Tool Agent",
+      "icon": "decision",
+      "pos": [760, 220],
+      "size": [150, 64],
+      "sources": [
+        {
+          "path": "backend/src/programacion-academica/programacion-academica.types.ts",
+          "line": 1,
+          "end_line": 10,
+          "label": "Tipos del asesor"
+        }
+      ]
+    },
+    {
+      "id": "normative_rag",
+      "type": "backend",
+      "label": "RAG Normativo",
+      "sublabel": "FastEmbed Retrieval",
+      "icon": "database",
+      "pos": [1030, 220],
+      "size": [150, 64],
+      "sources": [
+        {
+          "path": "shared/academic-planning-policy.mjs",
+          "line": 1,
+          "end_line": 23,
+          "label": "Políticas normativas"
+        }
+      ]
+    },
+    {
+      "id": "bedrock_llm",
+      "type": "cloud",
+      "label": "Amazon Bedrock",
+      "sublabel": "Converse API :443",
+      "icon": "cloud",
+      "pos": [760, 380],
+      "size": [150, 64]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "NestJS Backend Services (:3000 / :3210)",
+      "wraps": ["backend_api", "data_store"]
+    },
+    {
+      "kind": "region",
+      "label": "Python AI & Normative Subsystem (:3220)",
+      "wraps": ["ai_advisor", "normative_rag"]
+    },
+    {
+      "kind": "security-group",
+      "label": "CP-SAT Solver Sandbox",
+      "wraps": ["python_solver"]
+    },
+    {
+      "kind": "region",
+      "label": "Cloud Bedrock Infrastructure",
+      "wraps": ["bedrock_llm"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-to-client",
+      "from": "planner_user",
+      "to": "client_ui",
+      "label": "HTTPS :5413",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "client-to-backend",
+      "from": "client_ui",
+      "to": "backend_api",
+      "label": "REST /api",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "client-to-contracts",
+      "from": "client_ui",
+      "to": "shared_contracts",
+      "label": "Valida Contrato",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "backend-to-store",
+      "from": "backend_api",
+      "to": "data_store",
+      "label": "Persiste Borrador",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "backend-to-planning",
+      "from": "backend_api",
+      "to": "planning_client",
+      "label": "Despacha",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "planning-to-solver",
+      "from": "planning_client",
+      "to": "python_solver",
+      "label": "POST /v1/solve",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "planning-to-advisor",
+      "from": "planning_client",
+      "to": "ai_advisor",
+      "label": "POST /v1/advisor",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "advisor-to-rag",
+      "from": "ai_advisor",
+      "to": "normative_rag",
+      "label": "Consulta RAG",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "advisor-to-bedrock",
+      "from": "ai_advisor",
+      "to": "bedrock_llm",
+      "label": "Converse API",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Frontend & Scheduling UI",
+      "items": [
+        "React 19 + TanStack Router + Tailwind CSS con componentes shadcn/ui y primitivas Radix",
+        "AcademicScheduling orquesta preparación, asignación de secciones y publicación",
+        "Proxy inverso Vite redirige /api a servicios NestJS locales (:5413 -> :3000/:3210)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "NestJS Core & Adapter",
+      "items": [
+        "Módulos desacoplados para matrícula regular, prematrícula y programación académica",
+        "PlanningEngineClient coordina resolución con heurística fallback y microservicio Python",
+        "SavedDraftService y AcademicPublicationReader aseguran persistencia de borradores"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Motor CP-SAT (Python)",
+      "items": [
+        "Servicio FastAPI en puerto :3220 con Google OR-Tools CP-SAT",
+        "Restricciones duras: carga docente semanal, aforos de aula y cohortes sin cruce",
+        "Optimización blanda: ventanas horarias preferidas y compacidad de bloques"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Asesor IA & RAG Normativo",
+      "items": [
+        "Agente LangChain con diagnóstico determinista de cuellos de botella y seudonimización PII",
+        "Herramienta simulate_patches_cpsat valida impacto real antes de emitir recomendación",
+        "Recuperador denso multilingüe (FastEmbed) cita artículos normativos y estatutos UNMSM"
+      ]
+    }
+  ]
+}

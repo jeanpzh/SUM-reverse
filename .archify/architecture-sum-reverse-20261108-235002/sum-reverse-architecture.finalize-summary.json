@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/candidate.json",
+    "sha256": "3e9c22befcb986583125865d456d7c7b0677b4c93ed0a95c2ba0e9e29bc16348",
+    "bytes": 8440
+  },
+  "artifact": {
+    "path": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/sum-reverse-architecture.html",
+    "sha256": "9ffe56fb4d4320d6f69a1acdc8e4ef112576fe8c973957589b60a2acee7dad5f",
+    "bytes": 855914
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/sum-reverse-architecture.finalize.json",
+    "summaryReceipt": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/sum-reverse-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/sum-reverse-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-08T23:53:40.568Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4216,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

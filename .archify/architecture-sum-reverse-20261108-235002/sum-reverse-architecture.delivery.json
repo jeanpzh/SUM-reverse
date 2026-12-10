@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "f7068ee2-5193-49ef-853b-861dd6bc52c9",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/candidate.json",
+  "output": "/home/ubuntu/projects/SUM-reverse/.archify/architecture-sum-reverse-20261108-235002/sum-reverse-architecture.html",
+  "specification": {
+    "sha256": "3e9c22befcb986583125865d456d7c7b0677b4c93ed0a95c2ba0e9e29bc16348",
+    "bytes": 8440
+  },
+  "artifact": {
+    "sha256": "9ffe56fb4d4320d6f69a1acdc8e4ef112576fe8c973957589b60a2acee7dad5f",
+    "bytes": 855914
+  }
+}
